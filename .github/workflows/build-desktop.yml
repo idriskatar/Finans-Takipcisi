@@ -68,7 +68,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ runner.temp }}/tauri.key
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: finans
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop/src-tauri
           args: ${{ matrix.args }}
