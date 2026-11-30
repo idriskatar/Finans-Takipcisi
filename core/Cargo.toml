@@ -1,6 +1,6 @@
 [package]
 name = "finans-core"
-version = "1.7.0"
+version = "1.8.0"
 description = "Finans Takipçisi — paylaşılan veri motoru (Harem/TCMB/BIST/Kripto, önbellek, REST+SSE)"
 authors = ["İdris KATAR"]
 license = "MIT"
@@ -17,3 +17,6 @@ regex = "1"
 chrono = { version = "0.4", features = ["serde"] }
 axum = "0.8"
 tokio-stream = { version = "0.1", features = ["sync"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

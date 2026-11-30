@@ -84,6 +84,7 @@ jobs:
             desktop/src-tauri/target/**/bundle/**/*.deb
             desktop/src-tauri/target/**/bundle/**/*.app.tar.gz
             desktop/src-tauri/target/**/bundle/**/*.app
+            desktop/src-tauri/target/**/bundle/**/*.sig
           if-no-files-found: error
 
   release:

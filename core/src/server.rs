@@ -21,6 +21,7 @@ pub fn build_router(state: AppState, index_html: &'static str) -> Router {
         .route("/bist", get(bist))
         .route("/kripto", get(kripto))
         .route("/kripto/stream", get(kripto_stream))
+        .route("/history", get(history))
         .route("/user-data", get(get_user_data).post(post_user_data))
         .with_state(state)
 }
@@ -99,6 +100,39 @@ async fn bist(State(st): State<AppState>) -> Json<serde_json::Value> {
 
 async fn kripto(State(st): State<AppState>) -> Json<serde_json::Value> {
     Json(st.kripto.read().await.clone())
+}
+
+#[derive(serde::Deserialize)]
+struct HistoryQuery {
+    source: String,
+    #[serde(default)]
+    range: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+}
+
+async fn history(
+    State(st): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<HistoryQuery>,
+) -> Json<serde_json::Value> {
+    let store = crate::history::HistoryStore::from_storage(&st.storage);
+    let mut value = store.read(&q.source, q.range.as_deref().unwrap_or("24h")).await;
+    if let Some(code) = q.code {
+        if let Some(items) = value["items"].as_array_mut() {
+            for record in items.iter_mut() {
+                if let Some(inner) = record["items"].as_array_mut() {
+                    inner.retain(|x| x["code"] == code || x["symbol"] == code);
+                }
+            }
+            items.retain(|record| {
+                record["code"] == code
+                    || record["symbol"] == code
+                    || record["items"].as_array().is_some_and(|a| !a.is_empty())
+            });
+            value["count"] = json!(items.len());
+        }
+    }
+    Json(value)
 }
 
 fn sse_from(rx: tokio::sync::broadcast::Receiver<String>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {

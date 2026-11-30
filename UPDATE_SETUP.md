@@ -12,18 +12,31 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 
 | Secret | Değer |
 |---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | Görüşmede paylaşılan özel anahtar (uzun base64 metin) |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | `finans` |
+| `TAURI_SIGNING_PRIVATE_KEY` | Özel anahtarın base64 metni (uzunluğu **348 karakter** olmalı) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Anahtar üretirken verilen parola |
 
-> Özel anahtar **asla** depoya eklenmez. Zip içinde de yoktur.
-> Daha önce eklediyseniz **eski `TAURI_SIGNING_PRIVATE_KEY` secret'ını yeni değerle
-> güncelleyin** ve şifreyi `finans` yapın. Eski anahtar base64 çözümleme hatası veriyordu.
->
-> Workflow secret değerindeki boşluk/tırnak/satır sonunu temizleyip dosyaya yazıyor
-> (beklenen uzunluk **348 karakter**). Logda `anahtar uzunluğu: 348` görmelisiniz.
-> Farklı bir sayı görürseniz secret değeri yanlış kopyalanmış demektir.
+> Özel anahtar **asla** depoya eklenmez (`.gitignore` → `*.key`). Zip içinde de yoktur.
+> Workflow secret değerindeki boşluk/tırnak/satır sonunu temizleyip dosyaya yazar;
+> logda `anahtar uzunluğu: 348` görmelisiniz. Farklı bir sayı görürseniz değer yanlış
+> kopyalanmış demektir.
 
-Genel anahtar `desktop/src-tauri/tauri.conf.json` içinde zaten tanımlı; değiştirmeyin.
+### Anahtar üretimi (v1.8.0)
+
+```bash
+npm exec --yes -- @tauri-apps/cli@2 signer generate -w <depo-dışı-güvenli-klasör>/tauri.key
+```
+
+Komut parola sorar; **public key**'i ekrana basar, özel anahtarı `-w` ile verilen
+dosyaya yazar. Yapılacaklar:
+
+1. Public key'i `desktop/src-tauri/tauri.conf.json` → `plugins.updater.pubkey` alanına kopyala.
+2. Özel anahtar dosyasının içeriğini `TAURI_SIGNING_PRIVATE_KEY` secret'ına, parolayı
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secret'ına yapıştır.
+3. Anahtarı ve parolayı çevrimdışı yedekle; ikisi birden kaybolursa güncelleme imzalanamaz.
+
+**Tek seferlik geçiş:** public key değiştiği için v1.8.0 öncesi masaüstü kurulumları
+yeni imzayı doğrulayamaz. Kullanıcılar v1.8.0'ı bir kez manuel kurmalı; sonraki
+sürümler otomatik güncellenir. Android imza anahtarı bundan etkilenmez.
 
 ## 2. Masaüstü akışı
 
@@ -83,7 +96,7 @@ base64 -w0 release.jks      # Windows PowerShell: [Convert]::ToBase64String([IO.
 Keystore'u **asla** depoya eklemeyin; password/alias dahil dört değeri GitHub Secret
 olarak saklayın ve çevrimdışı bir yedeğini alın. Anahtar kaybolursa yüklü
 uygulamaları güncellemek imkânsız olur. `versionCode` sürümden türetilir
-(`1.7.0 → 1007004`); tag'de sürümü yükseltmek yeterlidir.
+(`1.8.0 → 1007004`); tag'de sürümü yükseltmek yeterlidir.
 
 **Tek adımda üretim:** `scripts/keystore.ps1` dosyasını depo dışında bir klasöre
 kopyalayıp PowerShell'de çalıştırın. Android Studio gerekmez; JDK yoksa betik
@@ -108,8 +121,8 @@ sideload ve Play sürümleri birbirinin üzerine güncellenemez.
 ## 4. Sürüm yayınlama
 
 ```bash
-git tag v1.7.0
-git push origin v1.7.0
+git tag v1.8.0
+git push origin v1.8.0
 ```
 
 - **Build Desktop** → taslak Release (exe/dmg/AppImage + `latest.json`)

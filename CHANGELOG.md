@@ -1,11 +1,14 @@
 # Değişiklik kaydı
 
-## 1.7.0 (2026-11-30)
+## 1.8.0 (2026-11-30)
 
 ### Eklendi
-- `core/` için 21 birim testi: Harem normalizasyonu, TCMB XML (Türkçe ondalık, sayısal
+- `core/src/history.rs`: 5 dakikalık zaman serisi deposu (günlük JSONL, 7 gün saklama),
+  `GET /history` uç noktası ve mobil `history` invoke komutu. Grafik/portföy altyapısı.
+- `core/tests/api.rs`: axum uç noktaları için entegrasyon testleri (`tower::oneshot`).
+- `core/` için 24 birim testi: Harem normalizasyonu, TCMB XML (Türkçe ondalık, sayısal
   varlıklar), BIST CSV/Yahoo (yedek chart, crumb doğrulaması), kripto (Binance/BtcTurk
-  yedekleri, TL tahmini) ve disk önbelleği.
+  yedekleri, TL tahmini), disk önbelleği ve geçmiş deposu.
 - `scripts/generate-latest.mjs` için `node --test` testleri ve tüm platformlarda sürüm
   tutarlılığını denetleyen `scripts/check-version.mjs`.
 - CI: `ci.yml` iş akışı her push/PR'da `cargo test`, `node --test` ve sürüm kontrolünü çalıştırıyor.
@@ -15,9 +18,16 @@
 - Android dağıtımında isteğe bağlı **yayın anahtarı** desteği (GitHub Secret'ları tanımlanınca
   debug imzası yerine yayın imzası kullanılır). Ayrıntılar: `UPDATE_SETUP.md`.
 
+### Düzeltildi
+- Masaüstü güncelleme: `Build Desktop` artifact listesine `*.sig` dosyaları eklendi;
+  yeni Tauri imzalama anahtarı üretildi ve `tauri.conf.json` public key'i güncellendi.
+  Secret'lar tanımlandığında `latest.json` artık dolu platform listesiyle yayınlanır.
+  v1.8.0 öncesi masaüstü kurulumları için tek seferlik manuel güncelleme gerekir.
+
 ### Değiştirildi
-- Tüm platformlarda sürüm **1.7.0**; Android `versionCode` otomatik olarak 1007004 olur.
+- Tüm platformlarda sürüm **1.8.0**; Android `versionCode` otomatik olarak 1008000 olur.
 - "Bayat" eşiği (`freshMs`, 5 dk) kaynaklarda tek noktadan tanımlanır ve anlık görüntülere eklenir.
+- Kaynak durumu panellerinde bayatlık, yedek liste/chart ve tahmini TL sayısı gösterilir.
 - Yahoo crumb'u HTML hata sayfası döndürürse doğrudan `v8/chart` yedeğine geçilir.
 - Dokümanlar güncellendi: `BUILD_REPORT.md` güncel sürüm, `MOBILE_PLAN.md` madde numaraları,
   README/Test ve dağıtım notları.

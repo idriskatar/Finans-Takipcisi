@@ -1,5 +1,5 @@
 // Sürümün tüm platformlarda ve dokümanlarda aynı olduğunu doğrular.
-// Çalıştırma: node scripts/check-version.mjs [v1.7.0]
+// Çalıştırma: node scripts/check-version.mjs [v1.8.0]
 // Tag argümanı verilmezse GITHUB_REF_NAME (CI) kullanılır.
 import fs from 'node:fs';
 import path from 'node:path';

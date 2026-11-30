@@ -5,7 +5,7 @@
 
 ## ⬇️ Son sürümü indir
 
-**Güncel sürüm: v1.7.0** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
+**Güncel sürüm: v1.8.0** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
 
 | Platform | İndirme |
 |---|---|
@@ -115,6 +115,7 @@ npm run debug      # ayrıntılı log (--debug)
 | `GET /kripto` | Kripto anlık görüntüsü: 26 coin, USD + TL, 24s değişim/yüksek/düşük/hacim |
 | `GET /stream` | SSE akışı (`data: [...]`, 20 sn'de bir `: ping`) |
 | `GET /kripto/stream` | Kripto SSE akışı (`data: {items, meta, ...}`, saniyede en fazla bir güncelleme) |
+| `GET /history?source=bist&range=24h&code=THYAO` | 5 dk'lık geçmiş fiyat serisi (`24h`/`7d`/`30d`/`all`); `code` isteğe bağlı |
 
 SSE istemcisi bağlanınca önce mevcut anlık görüntüyü, sonra değişiklikleri alır.
 

@@ -1,4 +1,4 @@
-use finans_core::{sources, state::AppState, storage::Storage};
+use finans_core::{history::HistoryStore, sources, state::AppState, storage::Storage};
 use serde_json::{json, Value};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -66,6 +66,34 @@ async fn check_update() -> Value {
     })
 }
 
+/// Geçmiş fiyat serisi (grafikler/portföy için).
+#[tauri::command]
+async fn history(
+    state: tauri::State<'_, AppState>,
+    source: String,
+    range: Option<String>,
+    code: Option<String>,
+) -> Result<Value, String> {
+    let store = HistoryStore::from_storage(&state.storage);
+    let mut value = store.read(&source, range.as_deref().unwrap_or("24h")).await;
+    if let Some(code) = code {
+        if let Some(items) = value["items"].as_array_mut() {
+            for record in items.iter_mut() {
+                if let Some(inner) = record["items"].as_array_mut() {
+                    inner.retain(|x| x["code"] == code || x["symbol"] == code);
+                }
+            }
+            items.retain(|record| {
+                record["code"] == code
+                    || record["symbol"] == code
+                    || record["items"].as_array().is_some_and(|a| !a.is_empty())
+            });
+            value["count"] = json!(items.len());
+        }
+    }
+    Ok(value)
+}
+
 /// APK bağlantısını sistem tarayıcısında açar (kullanıcı indirip kurar).
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
@@ -89,6 +117,7 @@ pub fn run() {
             snapshot,
             get_user_data,
             save_user_data,
+            history,
             check_update,
             open_url
         ])

@@ -1,3 +1,4 @@
+pub mod history;
 pub mod server;
 pub mod sources;
 pub mod state;

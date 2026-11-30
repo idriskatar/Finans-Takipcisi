@@ -22,6 +22,13 @@ pub async fn start_all(state: AppState) {
             c.flush_cache().await;
         }
     });
+    let h = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(crate::history::FLUSH_MINUTES * 60)).await;
+            h.flush_history().await;
+        }
+    });
 }
 
 pub(crate) fn now_ms() -> u64 {

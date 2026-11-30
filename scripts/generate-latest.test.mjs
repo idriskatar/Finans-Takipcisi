@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 
 const script = path.resolve(import.meta.dirname, 'generate-latest.mjs');
 
-function run(files, { version = '1.7.0', tag = 'v1.7.0' } = {}) {
+function run(files, { version = '1.8.0', tag = 'v1.8.0' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finans-latest-test-'));
   try {
     for (const [name, content] of Object.entries(files)) {
@@ -31,8 +31,8 @@ function run(files, { version = '1.7.0', tag = 'v1.7.0' } = {}) {
 
 test('imzalı paketleri platform anahtarlarına eşler', () => {
   const { latest, stdout } = run({
-    'Finans Takipçisi_1.7.0_x64-setup.exe': 'exe',
-    'Finans Takipçisi_1.7.0_x64-setup.exe.sig': '  imza-windows\n',
+    'Finans Takipçisi_1.8.0_x64-setup.exe': 'exe',
+    'Finans Takipçisi_1.8.0_x64-setup.exe.sig': '  imza-windows\n',
     'app_aarch64.dmg': 'dmg',
     'app_aarch64.dmg.sig': 'imza-mac',
     'app-x86_64.dmg': 'dmg',
@@ -43,11 +43,11 @@ test('imzalı paketleri platform anahtarlarına eşler', () => {
   assert.deepEqual(Object.keys(latest.platforms).sort(), [
     'darwin-aarch64', 'darwin-x86_64', 'linux-x86_64', 'windows-x86_64',
   ]);
-  assert.equal(latest.version, '1.7.0');
+  assert.equal(latest.version, '1.8.0');
   assert.equal(latest.platforms['windows-x86_64'].signature, 'imza-windows');
   assert.equal(
     latest.platforms['windows-x86_64'].url,
-    'https://github.com/test/repo/releases/download/v1.7.0/Finans%20Takip%C3%A7isi_1.7.0_x64-setup.exe',
+    'https://github.com/test/repo/releases/download/v1.8.0/Finans%20Takip%C3%A7isi_1.8.0_x64-setup.exe',
   );
   assert.match(stdout, /windows-x86_64/);
 });

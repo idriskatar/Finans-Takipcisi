@@ -27,6 +27,7 @@ mobile/src-tauri/.cargo/
 # Android imzalama anahtarları (asla depoya eklenmez)
 *.jks
 *.keystore
+*.key
 release-secrets.txt
 
 # Geçici / yerel

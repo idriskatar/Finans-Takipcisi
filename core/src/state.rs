@@ -1,3 +1,4 @@
+use crate::history::{self, HistoryStore};
 use crate::storage::Storage;
 use serde::Serialize;
 use serde_json::Value;
@@ -99,6 +100,30 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// Anlık görüntülerden 5 dakikalık geçmiş örnekleri yazar.
+    pub async fn flush_history(&self) {
+        let store = HistoryStore::from_storage(&self.storage);
+        let now = chrono::Utc::now().to_rfc3339();
+        let prices = self.prices.read().await.clone();
+        if !prices.is_empty() {
+            if let Some(record) = history::compact("harem", &Value::Array(prices)) {
+                let _ = store.append("harem", &now, record).await;
+            }
+        }
+        for (name, target) in [
+            ("tcmb", &self.tcmb),
+            ("bist", &self.bist),
+            ("kripto", &self.kripto),
+        ] {
+            let snapshot = target.read().await.clone();
+            if let Some(record) = history::compact(name, &snapshot) {
+                let at = snapshot["fetchedAt"].as_str().unwrap_or(&now).to_string();
+                let _ = store.append(name, &at, record).await;
+            }
+        }
+        store.prune(history::DEFAULT_RETENTION_DAYS).await;
     }
 
     pub async fn flush_cache(&self) {

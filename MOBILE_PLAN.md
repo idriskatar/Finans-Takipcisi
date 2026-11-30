@@ -110,7 +110,7 @@ veya `IOS_CERTIFICATE` / `IOS_CERTIFICATE_PASSWORD` / `IOS_MOBILE_PROVISION`
 (değişkenleri base64) ile manuel imzalama. Bu değerleri GitHub **Repository secrets**
 olarak ekleyip workflow'da env olarak vermeniz gerekir.
 
-## Tamamlanan iyileştirmeler (1.7.0)
+## Tamamlanan iyileştirmeler (1.8.0)
 
 - **Güncelleme:** `check_update` GitHub Releases API'sini kontrol eder, yeni sürümde
   üstte indirme şeridi gösterilir; `open_url` APK'yı tarayıcıda açar. Sessiz kurulum

@@ -493,7 +493,7 @@ th.sortable .ar{font-size:9px;margin-left:3px;color:var(--brass)}
   <section class="pcard" id="panel-hakkinda" role="tabpanel" aria-labelledby="tab-hakkinda" hidden>
     <div class="pcard-head">
       <h2 id="hakkindaTitle">Hakkında</h2>
-      <span class="meta">Sürüm 1.7.0</span>
+      <span class="meta">Sürüm 1.8.0</span>
     </div>
     <div class="about">
       <div class="brand">FİNANS TAKİPÇİSİ</div>
@@ -650,16 +650,28 @@ function renderSourceHealth() {
     nm.className = "src-name"; nm.textContent = label;
     const info = document.createElement("span");
     info.className = "src-info";
-    info.textContent = s.last_data_at
+    let extra = "";
+    if (key === "bist") {
+      if (bist?.fallback) extra += " · yedek liste";
+      else if (bist?.chart) extra += " · chart yedeği";
+      if (bist?.stale) extra += " · bayat";
+    } else if (key === "kripto") {
+      const est = kripto?.meta?.estimatedCount ?? 0;
+      if (est) extra += " · " + est + " tahmini TL";
+      if (kripto?.stale) extra += " · bayat";
+    } else if (key === "tcmb" && tcmb?.stale) {
+      extra += " · bayat";
+    }
+    info.textContent = (s.last_data_at
       ? "son veri " + timeText(s.last_data_at) + (s.error ? " · " + s.error : "")
-      : (s.error ?? "henüz veri alınmadı");
+      : (s.error ?? "henüz veri alınmadı")) + extra;
     const st = document.createElement("span");
     st.className = "src-state " + state;
     st.textContent = stateText;
     row.append(dot, nm, info, st);
     box.append(row);
   }
-  $("healthMeta").textContent = healthData?.fetchedAt ? "alındı " + timeText(healthData.fetchedAt) : "";
+  $("healthMeta").textContent = (healthData?.fetchedAt ? "alındı " + timeText(healthData.fetchedAt) : "") + " · taze eşik 5 dk";
 }
 
 function isFav(id) { return favorites.has(id); }
