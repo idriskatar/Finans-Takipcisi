@@ -81,8 +81,9 @@ if (-not $keytool) {
 if (-not $keytool) { throw 'Kurulum sonrasi keytool hala bulunamadi. JAVA_HOME ile JDK 17 yolunu verin.' }
 Write-Host "keytool: $keytool"
 
+# Store ve key aynı parola: apksigner çağrısında iki ayrı secret'a gerek kalmaz.
 $storePass = New-RandomPassword
-$keyPass = New-RandomPassword
+$keyPass = $storePass
 
 Write-Host 'Anahtar uretiliyor...'
 & $keytool -genkeypair -v -keystore $storePath -alias $Alias `

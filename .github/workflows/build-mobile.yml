@@ -74,14 +74,20 @@ jobs:
         run: |
           set -e
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
               echo "HATA: yayın anahtarı verildi ama parola/alias secret'ları eksik."
               exit 1
+            fi
+            # Eski betikler store ve key için ayrı parola üretiyordu; key parolası
+            # verilmezse store parolasını kullan (aynı parolayla üretilen anahtarlar).
+            if [ -z "$ANDROID_KEY_PASSWORD" ]; then
+              ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
             fi
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             echo "SIGN_MODE=release" >> "$GITHUB_ENV"
             echo "KS_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "KS_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
           else
             echo "Uyarı: ANDROID_KEYSTORE_BASE64 tanımlı değil; geçici debug anahtarı kullanılacak."
             KEYSTORE="$RUNNER_TEMP/finans-debug.jks"
@@ -92,21 +98,19 @@ jobs:
             echo "SIGN_MODE=debug" >> "$GITHUB_ENV"
             echo "KS_PATH=$KEYSTORE" >> "$GITHUB_ENV"
             echo "KS_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "KEY_PASS=android" >> "$GITHUB_ENV"
           fi
 
       - name: APK'yı imzala ve doğrula
         shell: bash
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -e
           if [ "$SIGN_MODE" = "release" ]; then
             KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
-            KEY_PASS="$ANDROID_KEY_PASSWORD"
           else
             KS_PASS="android"
-            KEY_PASS="android"
           fi
           UNSIGNED=$(find mobile/src-tauri/gen/android/app/build/outputs -name '*unsigned*.apk' | head -n 1)
           if [ -z "$UNSIGNED" ]; then
