@@ -78,16 +78,38 @@ jobs:
               echo "HATA: yayın anahtarı verildi ama parola/alias secret'ları eksik."
               exit 1
             fi
-            # Eski betikler store ve key için ayrı parola üretiyordu; key parolası
-            # verilmezse store parolasını kullan (aynı parolayla üretilen anahtarlar).
-            if [ -z "$ANDROID_KEY_PASSWORD" ]; then
-              ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
-            fi
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+            # Eski anahtar üretim betiği store ve key için iki ayrı parola üretiyordu.
+            # Hangisinin doğru olduğunu sır sızdırmadan sınayarak bul: önce key parolası
+            # secret'ı, sonra store parolası. Böylece yanlış yapıştırılmış bir secret
+            # bile imzalamayı engellemez.
+            KEY_PASS=""
+            KEY_PASS_SOURCE=""
+            for CAND in "$ANDROID_KEY_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD"; do
+              [ -z "$CAND" ] && continue
+              if keytool -certreq -alias "$ANDROID_KEY_ALIAS" \
+                  -keystore "$RUNNER_TEMP/release.jks" \
+                  -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+                  -keypass "$CAND" -file "$RUNNER_TEMP/probe.csr" >/dev/null 2>&1; then
+                KEY_PASS="$CAND"
+                if [ "$CAND" = "$ANDROID_KEYSTORE_PASSWORD" ]; then
+                  KEY_PASS_SOURCE="ANDROID_KEYSTORE_PASSWORD"
+                else
+                  KEY_PASS_SOURCE="ANDROID_KEY_PASSWORD"
+                fi
+                break
+              fi
+            done
+            if [ -z "$KEY_PASS" ]; then
+              echo "HATA: anahtar parolası doğrulanamadı. ANDROID_KEY_PASSWORD secret'ını silin ya da release-secrets.txt içindeki doğru key parolasını girin."
+              exit 1
+            fi
+            echo "Anahtar parolası kaynağı: $KEY_PASS_SOURCE (değer gizli)"
             echo "SIGN_MODE=release" >> "$GITHUB_ENV"
             echo "KS_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "KS_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "KEY_PASS=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
           else
             echo "Uyarı: ANDROID_KEYSTORE_BASE64 tanımlı değil; geçici debug anahtarı kullanılacak."
             KEYSTORE="$RUNNER_TEMP/finans-debug.jks"

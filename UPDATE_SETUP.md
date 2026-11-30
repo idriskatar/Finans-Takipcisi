@@ -66,7 +66,11 @@ anahtarıyla imzalar; tanımlı değilse eskisi gibi geçici debug anahtarı kul
 | `ANDROID_KEYSTORE_BASE64` | Keystore dosyasının base64 çıktısı (`base64 -w0 release.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore parolası |
 | `ANDROID_KEY_ALIAS` | Anahtar takma adı (ör. `finans`) |
-| `ANDROID_KEY_PASSWORD` | Anahtar parolası |
+| `ANDROID_KEY_PASSWORD` | Anahtar parolası (opsiyonel — yanlış girilirse workflow store parolasını dener) |
+
+> **Not:** PKCS12 keystore'larda key parolası store parolasıyla aynıdır. Workflow
+> iki secret'ı da sırayla sınayıp çalışanı kullanır; değerleri log'a yazmaz. Bu
+> yüzden `ANDROID_KEY_PASSWORD` yanlış tanımlanmış olsa bile build devam eder.
 
 Anahtarı yerelde üretmek için (Java `keytool` gerekir):
 
