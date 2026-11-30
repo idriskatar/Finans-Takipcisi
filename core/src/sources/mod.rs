@@ -30,3 +30,11 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+
+/// Canlı sayılan verinin azami yaşı (5 dk). Kaynaklar bu eşiği anlık görüntüye
+/// `freshMs` olarak da ekler; arayüz "son veri" damgasını buna göre gösterir.
+pub(crate) const FRESH_MS: u64 = 5 * 60_000;
+
+pub(crate) fn is_fresh(at_ms: u64) -> bool {
+    at_ms > 0 && now_ms().saturating_sub(at_ms) < FRESH_MS
+}

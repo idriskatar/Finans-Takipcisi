@@ -210,6 +210,8 @@ pub async fn run(state: AppState) {
         state.mark_source("tcmb", !failed, true, err).await;
         let snapshot = json!({
             "fetchedAt": chrono::Utc::now().to_rfc3339(),
+            "freshMs": crate::sources::FRESH_MS,
+            "stale": failed,
             "today": today,
             "hourly": hourly,
         });
@@ -222,3 +224,59 @@ pub async fn run(state: AppState) {
 
 #[allow(dead_code)]
 fn touch() { let _ = now_ms(); }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_today_xml_with_turkish_decimals_and_entities() {
+        let xml = include_str!("../../tests/fixtures/tcmb_today.xml");
+        let (date, bulten, items) = parse_currencies(xml);
+        assert_eq!(date.as_deref(), Some("27.11.2026"));
+        assert_eq!(bulten.as_deref(), Some("2026/231"));
+        assert_eq!(items.len(), 3);
+
+        let usd = &items["USD"];
+        assert_eq!(usd["name"], "ABD Doları"); // &#305; -> ı
+        assert_eq!(usd["unit"], 1.0);
+        assert_eq!(usd["buy"], 41.235);
+        assert_eq!(usd["sell"], 41.345);
+        assert_eq!(usd["cashBuy"], 41.1);
+        assert_eq!(usd["cashSell"], 41.5);
+
+        // 1.234,56 -> 1234.56 (binlik ayırıcı virgül, ondalık nokta değil)
+        assert_eq!(items["EUR"]["buy"], 1234.56);
+        assert!(items["BOZUK"]["buy"].is_null());
+    }
+
+    #[test]
+    fn parses_hourly_xml_buy_only() {
+        let xml = include_str!("../../tests/fixtures/tcmb_hourly.xml");
+        let (date, hour, items) = parse_hourly(xml);
+        assert_eq!(date.as_deref(), Some("27.11.2026"));
+        assert_eq!(hour.as_deref(), Some("16:00"));
+        assert_eq!(items["USD"]["name"], "ABD Doları");
+        assert_eq!(items["USD"]["buy"], 41.2);
+        assert_eq!(items["XAU"]["name"], "24 Ayar Altın (gram)");
+        assert_eq!(items["XAU"]["buy"], 5123.45);
+        assert!(items["XAU"]["sell"].is_null());
+        assert!(items["XAS"]["buy"].is_null());
+    }
+
+    #[test]
+    fn number_parser_handles_spaces_and_rejects_garbage() {
+        assert_eq!(num(Some(" 41,20 ")), Some(41.2));
+        assert_eq!(num(Some("1\u{00a0}234,5")), Some(1234.5));
+        assert_eq!(num(Some("1,234.56")), Some(1234.56));
+        assert_eq!(num(Some("")), None);
+        assert_eq!(num(Some("abc")), None);
+        assert_eq!(num(None), None);
+    }
+
+    #[test]
+    fn decode_entities_handles_numeric_references() {
+        assert_eq!(decode_entities("A&#220; &amp; B"), "AÜ & B");
+        assert_eq!(decode_entities("&#x1F4B0;"), "💰");
+    }
+}

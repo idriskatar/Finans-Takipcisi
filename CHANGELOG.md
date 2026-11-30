@@ -1,5 +1,27 @@
 # Değişiklik kaydı
 
+## 1.7.0 (2026-11-30)
+
+### Eklendi
+- `core/` için 21 birim testi: Harem normalizasyonu, TCMB XML (Türkçe ondalık, sayısal
+  varlıklar), BIST CSV/Yahoo (yedek chart, crumb doğrulaması), kripto (Binance/BtcTurk
+  yedekleri, TL tahmini) ve disk önbelleği.
+- `scripts/generate-latest.mjs` için `node --test` testleri ve tüm platformlarda sürüm
+  tutarlılığını denetleyen `scripts/check-version.mjs`.
+- CI: `ci.yml` iş akışı her push/PR'da `cargo test`, `node --test` ve sürüm kontrolünü çalıştırıyor.
+- Mobil: favori/ayar yedeği için JSON dışa aktarma / içe aktarma (Ayarlar → Veri yedeği).
+- Mobil: fiyat alarmı tetiklendiğinde uygulama içi bildirime ek olarak işletim sistemi bildirimi.
+- Kripto anlık görüntüsünde `meta.estimatedCount` (TL'si tahmini coin sayısı); kaynak durumunda gösterilir.
+- Android dağıtımında isteğe bağlı **yayın anahtarı** desteği (GitHub Secret'ları tanımlanınca
+  debug imzası yerine yayın imzası kullanılır). Ayrıntılar: `UPDATE_SETUP.md`.
+
+### Değiştirildi
+- Tüm platformlarda sürüm **1.7.0**; Android `versionCode` otomatik olarak 1007004 olur.
+- "Bayat" eşiği (`freshMs`, 5 dk) kaynaklarda tek noktadan tanımlanır ve anlık görüntülere eklenir.
+- Yahoo crumb'u HTML hata sayfası döndürürse doğrudan `v8/chart` yedeğine geçilir.
+- Dokümanlar güncellendi: `BUILD_REPORT.md` güncel sürüm, `MOBILE_PLAN.md` madde numaraları,
+  README/Test ve dağıtım notları.
+
 ## 1.6.4 (2026-11-27)
 
 ### Eklendi

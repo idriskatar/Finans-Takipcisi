@@ -65,3 +65,65 @@ impl Storage {
         serde_json::from_str::<Value>(&text).ok()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::AppState;
+
+    fn tmp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "finans-core-test-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[tokio::test]
+    async fn saves_and_loads_user_data() {
+        let dir = tmp_dir("user");
+        let storage = Storage::new(dir.clone());
+        let defaults = storage.load().await;
+        assert_eq!(defaults["settings"]["theme"], "system");
+        assert_eq!(defaults["favorites"], serde_json::json!([]));
+
+        let data = json!({"settings": {"theme": "dark", "spread": 7}, "favorites": [{"id": "bist:THYAO"}]});
+        storage.save(&data).await.unwrap();
+        assert_eq!(storage.load().await, data);
+
+        fs::write(&storage.path, "bozuk json").await.unwrap();
+        assert_eq!(storage.load().await["settings"]["theme"], "system");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn cache_roundtrip_has_timestamp() {
+        let dir = tmp_dir("cache");
+        let storage = Storage::new(dir.clone());
+        assert!(storage.load_cache("bist").await.is_none());
+        storage.save_cache("bist", &json!({"count": 2, "items": []})).await.unwrap();
+        let cached = storage.load_cache("bist").await.unwrap();
+        assert!(cached["at"].as_str().is_some());
+        assert_eq!(cached["data"]["count"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn restore_cache_marks_source_as_cached() {
+        let dir = tmp_dir("restore");
+        let storage = Storage::new(dir.clone());
+        storage.save_cache("kripto", &json!({
+            "count": 1, "items": [{"code": "BTC"}], "fetchedAt": "2026-11-27T10:00:00Z"
+        })).await.unwrap();
+        let state = AppState::new(storage);
+        state.restore_cache().await;
+        assert_eq!(state.kripto.read().await["items"][0]["code"], "BTC");
+        let health = state.health_snapshot().await;
+        let kripto = health.get("kripto").unwrap();
+        assert!(kripto.ok && kripto.from_cache);
+        assert!(kripto.last_data_at.is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::sources::now_ms;
+use crate::sources::{is_fresh, now_ms, FRESH_MS};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -22,7 +22,6 @@ const BIN_REST: &str = "https://api.binance.com/api/v3/ticker/24hr";
 const BIN_WS: &str = "wss://stream.binance.com:9443/stream?streams=";
 const BT_REST: &str = "https://api.btcturk.com/api/v2/ticker";
 const BT_HOSTS: [&str; 2] = ["wss://ws-feed-pro.btcturk.com/", "wss://ws.global.btcturk.com"];
-const FRESH_MS: u64 = 5 * 60_000;
 
 #[derive(Default, Clone)]
 struct Coin {
@@ -143,8 +142,8 @@ fn snapshot(c: &Crypto) -> Value {
     let now = now_ms();
     let items: Vec<Value> = COINS.iter().map(|(code, name)| {
         let s = c.coins.get(*code).cloned().unwrap_or_default();
-        let bin_fresh = s.bat > 0 && now - s.bat < FRESH_MS;
-        let alt_fresh = s.uat > 0 && now - s.uat < FRESH_MS;
+        let bin_fresh = is_fresh(s.bat);
+        let alt_fresh = is_fresh(s.uat);
         let use_alt = s.uu.is_some() && !bin_fresh && (alt_fresh || s.uat > s.bat);
 
         let mut usd = if use_alt { s.uu } else { s.bu };
@@ -160,7 +159,7 @@ fn snapshot(c: &Crypto) -> Value {
             vol_usd = s.bq; time_ms = s.bat; usd_src = "binance";
         }
 
-        let try_fresh = s.real_tl && s.tat > 0 && now - s.tat < FRESH_MS;
+        let try_fresh = s.real_tl && is_fresh(s.tat);
         let mut tl = s.tl;
         let mut tl_pct = s.tp;
         let mut tl_high = s.th;
@@ -227,6 +226,8 @@ fn snapshot(c: &Crypto) -> Value {
         "meta": {
             "usdtTry": round(c.usdt_try, 6), "usdtTryPct": round(c.usdt_try_pct, 4),
             "usdtTryAgeSec": if c.usdt_try_at > 0 { Some(now.saturating_sub(c.usdt_try_at) / 1000) } else { None },
+            "estimatedCount": items.iter().filter(|x| x["estimated"].as_bool() == Some(true)).count(),
+            "freshMs": FRESH_MS,
         },
         "items": items,
     })
@@ -382,5 +383,112 @@ async fn btcturk_ws(c: Shared) {
             }
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item<'a>(snap: &'a Value, code: &str) -> &'a Value {
+        snap["items"].as_array().unwrap().iter().find(|x| x["code"] == code).unwrap()
+    }
+
+    #[test]
+    fn binance_rest_updates_usd_fields() {
+        let mut c = Crypto::default();
+        apply_binance(&mut c, &json!({
+            "symbol": "BTCUSDT", "lastPrice": "100000", "priceChangePercent": "2.5",
+            "highPrice": "101000", "lowPrice": "99000", "quoteVolume": "1234",
+            "closeTime": now_ms()
+        }));
+        let b = &c.coins["BTC"];
+        assert_eq!(b.bu, Some(100_000.0));
+        assert_eq!(b.bp, Some(2.5));
+        assert_eq!(b.bh, Some(101_000.0));
+        assert_eq!(b.bl, Some(99_000.0));
+        assert_eq!(b.bq, Some(1234.0));
+        assert_eq!(item(&snapshot(&c), "BTC")["usd"], 100_000.0);
+    }
+
+    #[test]
+    fn fake_pairs_are_ignored() {
+        let mut c = Crypto::default();
+        apply_binance(&mut c, &json!({"symbol": "FAKEUSDT", "lastPrice": "1"}));
+        apply_bt_rest(&mut c, &json!({
+            "numeratorSymbol": "FAKE", "denominatorSymbol": "TRY", "last": 1
+        }));
+        // İzlenmeyen semboller anlık görüntüye girmez.
+        assert!(snapshot(&c)["items"].as_array().unwrap().iter().all(|x| x["code"] != "FAKE"));
+    }
+
+    #[test]
+    fn estimates_tl_when_real_pair_missing() {
+        let mut c = Crypto::default();
+        apply_binance(&mut c, &json!({"symbol": "BTCUSDT", "lastPrice": "100000"}));
+        apply_bt_rest(&mut c, &json!({
+            "numeratorSymbol": "USDT", "denominatorSymbol": "TRY",
+            "last": 40, "dailyPercent": 0.5, "timestamp": now_ms()
+        }));
+        let snap = snapshot(&c);
+        let btc = item(&snap, "BTC");
+        assert_eq!(btc["tl"], 4_000_000.0);
+        assert_eq!(btc["estimated"], true);
+        assert_eq!(btc["tlSrc"], "tahmini");
+        assert_eq!(snap["meta"]["estimatedCount"], 1);
+        assert_eq!(snap["sources"]["tl"], "tahmini");
+    }
+
+    #[test]
+    fn real_tl_pair_wins_over_estimate() {
+        let mut c = Crypto::default();
+        apply_binance(&mut c, &json!({"symbol": "BTCUSDT", "lastPrice": "100000"}));
+        apply_bt_rest(&mut c, &json!({
+            "numeratorSymbol": "USDT", "denominatorSymbol": "TRY", "last": 40
+        }));
+        apply_bt_rest(&mut c, &json!({
+            "numeratorSymbol": "BTC", "denominatorSymbol": "TRY",
+            "last": 3_900_000, "timestamp": now_ms(), "high": 4_000_000, "low": 3_800_000
+        }));
+        let snap = snapshot(&c);
+        let btc = item(&snap, "BTC");
+        assert_eq!(btc["tl"], 3_900_000.0);
+        assert_eq!(btc["estimated"], false);
+        assert_eq!(btc["tlSrc"], "btcturk");
+        assert_eq!(snap["meta"]["estimatedCount"], 0);
+    }
+
+    #[test]
+    fn falls_back_to_btcturk_usd_when_binance_is_stale() {
+        let mut c = Crypto::default();
+        let s = coin_mut(&mut c, "BTC");
+        s.bu = Some(100.0);
+        s.bat = now_ms() - 10 * 60_000;
+        s.bp = Some(1.0);
+        s.uu = Some(101.0);
+        s.uat = now_ms() - 1000;
+        s.up = Some(2.0);
+        let snap = snapshot(&c);
+        let btc = item(&snap, "BTC");
+        assert_eq!(btc["usd"], 101.0);
+        assert_eq!(btc["usdPct"], 2.0);
+        assert_eq!(btc["usdSrc"], "btcturk");
+    }
+
+    #[test]
+    fn websocket_tickers_apply() {
+        let mut c = Crypto::default();
+        apply_binance_ws(&mut c, &json!({
+            "s": "ETHUSDT", "c": "110", "o": "100", "h": "115", "l": "95", "q": "12", "E": now_ms()
+        }));
+        apply_bt_ws(&mut c, &json!({
+            "NS": "ETH", "DS": "TRY", "LA": "4000", "DP": 1.5, "H": "4100", "L": "3900"
+        }));
+        let snap = snapshot(&c);
+        let eth = item(&snap, "ETH");
+        assert_eq!(eth["usd"], 110.0);
+        assert_eq!(eth["usdPct"], 10.0);
+        assert_eq!(eth["tl"], 4000.0);
+        assert_eq!(eth["estimated"], false);
     }
 }

@@ -110,21 +110,29 @@ veya `IOS_CERTIFICATE` / `IOS_CERTIFICATE_PASSWORD` / `IOS_MOBILE_PROVISION`
 (değişkenleri base64) ile manuel imzalama. Bu değerleri GitHub **Repository secrets**
 olarak ekleyip workflow'da env olarak vermeniz gerekir.
 
+## Tamamlanan iyileştirmeler (1.7.0)
+
+- **Güncelleme:** `check_update` GitHub Releases API'sini kontrol eder, yeni sürümde
+  üstte indirme şeridi gösterilir; `open_url` APK'yı tarayıcıda açar. Sessiz kurulum
+  için native Android FileProvider + `REQUEST_INSTALL_PACKAGES` köprüsü gerekir.
+  Ayrıntılar: `UPDATE_SETUP.md`.
+- **İmzalama:** Yayın keystore'u secret'larla verilirse CI APK'yı yayın anahtarıyla
+  imzalar. `UPDATE_SETUP.md` içindeki tek seferlik geçiş uyarısına bakın.
+- **Bildirim:** Alarm tetiklenince uygulama içi toast'a ek olarak işletim sistemi
+  bildirimi gönderilir (Tauri notification eklentisi, Android 13+ izin akışı).
+- **Durum çubuğu:** `viewport-fit=cover` + `env(safe-area-inset-top/bottom)` ölçümüyle
+  başlık ve alt navigasyon Android bildirim ikonları / gesture bar ile çakışmaz
+  (`--safe-top` / `--safe-bottom`; env 0 döndürürse Android için 28px yedek).
+- **Veri yedeği:** Ayarlar → Veri yedeği bölümünden favori/ayar JSON'u dışa/içe aktarılır.
+
 ## Sonraki iyileştirmeler (mobil)
 
 1. Arka plan veri yenileme: Android `WorkManager` / iOS Background Fetch.
 2. Gerçek push bildirim: FCM (Android) + APNs (iOS) — sunucu tarafı gerektirir.
-3. Çevrimdışı mod: `core` önbelleği zaten var; mobil arayüzde "son veri" damgası gösterilir.
-4. Durum çubuğu: `viewport-fit=cover` + `env(safe-area-inset-top/bottom)` ölçümüyle
-   başlık ve alt navigasyon Android bildirim ikonları / gesture bar ile çakışmaz
-   (`--safe-top` / `--safe-bottom`; env 0 döndürürse Android için 28px yedek).
-4. UI polishing: pull-to-refresh, büyük dokunma alanları, güncelleme animasyonu.
-5. Favorilerde tek tek silme düğmesi (şu an yıldızla kaldırılıyor). Dosya aktarımı mobilde
-   kaldırıldı; kullanıcı geri bildirimi üzerine düğmeler iptal edildi.
-6. **Güncelleme:** `check_update` GitHub Releases API'sini kontrol eder, yeni sürümde
-   üstte indirme şeridi gösterilir; `open_url` APK'yı tarayıcıda açar. Sessiz kurulum
-   için native Android FileProvider + `REQUEST_INSTALL_PACKAGES` köprüsü gerekir.
-   Ayrıntılar: `UPDATE_SETUP.md`.
+   Mevcut bildirim yalnızca uygulama açık/ön plandayken çalışır.
+3. UI polishing: pull-to-refresh, büyük dokunma alanları, güncelleme animasyonu.
+4. Favorilerde tek tek silme düğmesi (şu an yıldızla kaldırılıyor).
+5. Sessiz APK kurulumu: native FileProvider + `REQUEST_INSTALL_PACKAGES` köprüsü.
 
 ## Lisans / kimlik
 

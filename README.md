@@ -5,7 +5,7 @@
 
 ## ⬇️ Son sürümü indir
 
-**Güncel sürüm: v1.6.4** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
+**Güncel sürüm: v1.7.0** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
 
 | Platform | İndirme |
 |---|---|
@@ -41,6 +41,16 @@ Harem Altın, BIST 100, TCMB ve Kripto piyasaları aynı ekranda izlenir.
 cd desktop/src-tauri
 cargo tauri dev
 ```
+
+### Testler
+
+```bash
+cargo test --manifest-path core/Cargo.toml   # veri motoru: TCMB/BIST/Kripto/önbellek
+node --test scripts/*.test.mjs               # latest.json üretimi
+node scripts/check-version.mjs               # sürümlerin tutarlılığı
+```
+
+Bunlar `.github/workflows/ci.yml` üzerinden her push ve PR'da otomatik çalışır.
 
 ### Windows kurulum paketi üretme
 

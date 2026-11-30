@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doviz_kur_liste gecerlilik_tarihi="27.11.2026" saat="16:00">
+  <kur>
+    <doviz_cinsi>USD</doviz_cinsi>
+    <birim>1</birim>
+    <alis>41,2000</alis>
+  </kur>
+  <kur>
+    <doviz_cinsi>XAU</doviz_cinsi>
+    <birim>1</birim>
+    <alis>5.123,45</alis>
+  </kur>
+  <kur>
+    <doviz_cinsi>XAS</doviz_cinsi>
+    <birim>1</birim>
+    <alis></alis>
+  </kur>
+</doviz_kur_liste>

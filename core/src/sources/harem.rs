@@ -199,3 +199,57 @@ async fn connect_once(state: &AppState) -> Result<(), Box<dyn std::error::Error 
     let _ = now_ms();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_turkish_numbers() {
+        assert_eq!(to_number(&json!("1.234,56")), Some(1234.56));
+        assert_eq!(to_number(&json!("41,20")), Some(41.2));
+        assert_eq!(to_number(&json!("1\u{202f}234,5")), Some(1234.5));
+        assert_eq!(to_number(&json!("1.234.567")), Some(1234567.0));
+        assert_eq!(to_number(&json!("")), None);
+        assert_eq!(to_number(&json!("abc")), None);
+        assert_eq!(to_number(&json!(42)), Some(42.0));
+    }
+
+    #[test]
+    fn parses_directions_and_dates() {
+        assert_eq!(dir_of(Some(&json!("up"))), Some("up"));
+        assert_eq!(dir_of(Some(&json!(-1))), Some("down"));
+        assert_eq!(dir_of(None), None);
+        assert_eq!(
+            parse_tarih(&json!("27-11-2026 10:30:00")),
+            Some("2026-11-27T10:30:00+03:00".to_string())
+        );
+        assert_eq!(parse_tarih(&json!("bozuk")), None);
+    }
+
+    #[test]
+    fn normalizes_payload_and_flags_suspect_spread() {
+        let payload = json!({"data": {
+            "USDTRY": {
+                "alis": "41,20", "satis": "41,60", "dusuk": "41,10", "yuksek": "41,70",
+                "kapanis": "41,00", "tarih": "27-11-2026 10:30:00",
+                "dir": {"alis_dir": "up", "satis_dir": "down"}
+            },
+            "BOS": {"alis": 0, "satis": 0}
+        }});
+        let items = normalize_payload(Some(&payload));
+        assert_eq!(items.len(), 1);
+        let usd = &items[0];
+        assert_eq!(usd["code"], "USDTRY");
+        assert_eq!(usd["name"], "Dolar / TL");
+        assert_eq!(usd["group"], "doviz");
+        assert_eq!(usd["buy"], 41.2);
+        assert_eq!(usd["sell"], 41.6);
+        assert_eq!(usd["buyDir"], "up");
+        assert_eq!(usd["suspect"], false);
+        assert_eq!(usd["updatedAt"], "2026-11-27T10:30:00+03:00");
+
+        let bad = json!({"data": {"X": {"alis": 100, "satis": 90}}});
+        assert_eq!(normalize_payload(Some(&bad))[0]["suspect"], true);
+    }
+}

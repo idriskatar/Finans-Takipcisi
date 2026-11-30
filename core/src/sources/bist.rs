@@ -26,8 +26,16 @@ async fn ensure_session(client: &reqwest::Client) -> Option<Session> {
         .collect::<Vec<_>>().join("; ");
     let cr = client.get(CRUMB_URL).header(COOKIE, &cookie).send().await.ok()?;
     let crumb = cr.text().await.ok()?.trim().to_string();
-    if cookie.is_empty() || crumb.is_empty() || crumb.len() > 64 { return None; }
+    if cookie.is_empty() || !valid_crumb(&crumb) { return None; }
     Some(Session { cookie, crumb })
+}
+
+/// Yahoo crumb'u bazen HTML hata sayfası döner; böyle bir yanıtı kabul etmeyip
+/// chart yedeğine geçmek için sıkı doğrulama gerekir.
+fn valid_crumb(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.chars().any(|c| c.is_whitespace() || c == '<' || c == '>')
 }
 
 async fn quote_chunk(client: &reqwest::Client, s: &Session, symbols: &[String]) -> Option<Vec<Value>> {
@@ -51,12 +59,7 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-async fn chart_quote(client: &reqwest::Client, symbol: &str) -> Option<Value> {
-    let url = format!("{}/{}?interval=1d&range=1d", CHART_URL, urlencode(symbol));
-    let res = client.get(url).send().await.ok()?;
-    if !res.status().is_success() { return None; }
-    let body: Value = res.json().await.ok()?;
-    let m = body["chart"]["result"][0]["meta"].as_object()?;
+fn chart_from_meta(symbol: &str, m: &Map<String, Value>) -> Option<Value> {
     let price = f(m.get("regularMarketPrice"));
     let prev = f(m.get("chartPreviousClose"));
     Some(json!({
@@ -75,6 +78,15 @@ async fn chart_quote(client: &reqwest::Client, symbol: &str) -> Option<Value> {
         "shortName": m.get("shortName").cloned(),
         "longName": m.get("longName").cloned(),
     }))
+}
+
+async fn chart_quote(client: &reqwest::Client, symbol: &str) -> Option<Value> {
+    let url = format!("{}/{}?interval=1d&range=1d", CHART_URL, urlencode(symbol));
+    let res = client.get(url).send().await.ok()?;
+    if !res.status().is_success() { return None; }
+    let body: Value = res.json().await.ok()?;
+    let m = body["chart"]["result"][0]["meta"].as_object()?;
+    chart_from_meta(symbol, m)
 }
 
 fn normalize_quote(q: &Value) -> Value {
@@ -109,33 +121,47 @@ fn normalize_quote(q: &Value) -> Value {
     })
 }
 
+fn stamp(s: &str) -> i64 {
+    let p: Vec<&str> = s.split('/').collect();
+    if p.len() != 3 { return 0; }
+    let (d, m, y) = (p[0].parse::<i64>().unwrap_or(0),
+        p[1].parse::<i64>().unwrap_or(0), p[2].parse::<i64>().unwrap_or(0));
+    if y == 0 || m == 0 || d == 0 { 0 } else { y * 10000 + m * 100 + d }
+}
+
+/// Borsa İstanbul CSV'sinden yalnızca XU100 bileşenlerini okur.
+fn parse_list(text: &str) -> Vec<(String, String, String)> {
+    let mut rows = Vec::new();
+    for line in text.lines().skip(1) {
+        let c: Vec<&str> = line.split(';').collect();
+        if c.len() < 6 || c[2].trim() != "XU100" { continue; }
+        let code = c[0].trim().trim_end_matches(".E").to_string();
+        if code.is_empty() { continue; }
+        rows.push((code, c[1].trim().to_string(), c[5].trim().to_string()));
+    }
+    rows
+}
+
+/// En yeni tarihli satırları seçer, yinelenen sembolleri tekilleştirir.
+fn latest_list(rows: Vec<(String, String, String)>) -> Option<(Vec<(String, String, String)>, String)> {
+    let latest = rows.iter().map(|r| r.2.clone()).max_by_key(|s| stamp(s))?;
+    let mut seen = std::collections::HashSet::new();
+    let items: Vec<_> = rows.into_iter()
+        .filter(|r| r.2 == latest)
+        .filter(|r| seen.insert(r.0.clone()))
+        .collect();
+    Some((items, latest))
+}
+
 async fn load_list(client: &reqwest::Client) -> (Vec<(String, String, String)>, String, bool) {
     if let Ok(res) = client.get(CSV_URL).send().await {
         if res.status().is_success() {
             if let Ok(text) = res.text().await {
-                let mut rows: Vec<(String, String, String)> = Vec::new();
-                for line in text.lines().skip(1) {
-                    let c: Vec<&str> = line.split(';').collect();
-                    if c.len() < 6 || c[2].trim() != "XU100" { continue; }
-                    let code = c[0].trim().trim_end_matches(".E").to_string();
-                    if code.is_empty() { continue; }
-                    rows.push((code, c[1].trim().to_string(), c[5].trim().to_string()));
-                }
+                let rows = parse_list(&text);
                 if rows.len() >= 10 {
-                    let stamp = |s: &str| -> i64 {
-                        let p: Vec<&str> = s.split('/').collect();
-                        if p.len() != 3 { return 0; }
-                        let (d, m, y) = (p[0].parse::<i64>().unwrap_or(0),
-                            p[1].parse::<i64>().unwrap_or(0), p[2].parse::<i64>().unwrap_or(0));
-                        if y == 0 || m == 0 || d == 0 { 0 } else { y * 10000 + m * 100 + d }
-                    };
-                    let latest = rows.iter().map(|r| r.2.clone())
-                        .max_by_key(|s| stamp(s)).unwrap_or_default();
-                    let items: Vec<_> = rows.into_iter().filter(|r| r.2 == latest).collect();
-                    let mut seen = std::collections::HashSet::new();
-                    let unique: Vec<_> = items.into_iter()
-                        .filter(|r| seen.insert(r.0.clone())).collect();
-                    return (unique, latest, false);
+                    if let Some((items, latest)) = latest_list(rows) {
+                        return (items, latest, false);
+                    }
                 }
             }
         }
@@ -232,6 +258,7 @@ pub async fn run(state: AppState) {
 
         let snapshot = json!({
             "fetchedAt": chrono::Utc::now().to_rfc3339(),
+            "freshMs": crate::sources::FRESH_MS,
             "date": date,
             "source": if fallback { "yedek liste" } else { CSV_URL },
             "fallback": fallback,
@@ -250,5 +277,74 @@ pub async fn run(state: AppState) {
         state.mark_source("bist", with_data > 0, true, err).await;
         state.set_bist(snapshot).await;
         tokio::time::sleep(Duration::from_secs(retry)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_csv_and_selects_latest_day_without_duplicates() {
+        let rows = parse_list(include_str!("../../tests/fixtures/bist_list.csv"));
+        // 13 XU100 satırı (yinelenen THYAO ve endeks dahil); bozuk satır atlanır.
+        assert_eq!(rows.len(), 13);
+        let (items, date) = latest_list(rows).expect("tarihli satır var");
+        assert_eq!(date, "27/11/2026");
+        assert_eq!(items.len(), 11);
+        assert_eq!(items.iter().filter(|r| r.0 == "THYAO").count(), 1);
+        assert!(items.iter().all(|r| r.0.ends_with(".E") == false));
+        assert_eq!(stamp("27/11/2026"), 20261127);
+        assert_eq!(stamp("bozuk"), 0);
+    }
+
+    #[test]
+    fn normalizes_quote_and_computes_value() {
+        let raw = json!({
+            "symbol": "THYAO.IS", "shortName": "THYAO", "longName": "Türk Hava Yolları",
+            "regularMarketPrice": 280.5, "regularMarketVolume": 1000.0,
+            "regularMarketChange": 5.5, "regularMarketChangePercent": 2.0,
+            "regularMarketPreviousClose": 275.0, "regularMarketTime": 1764200000,
+            "currency": "TRY", "marketState": "REGULAR", "exchangeDataDelayedBy": 0
+        });
+        let q = normalize_quote(&raw);
+        assert_eq!(q["code"], "THYAO");
+        assert_eq!(q["symbol"], "THYAO.IS");
+        assert_eq!(q["name"], "THYAO");
+        assert_eq!(q["longName"], "Türk Hava Yolları");
+        assert_eq!(q["value"], 280500.0);
+        assert_eq!(q["time"], chrono::DateTime::from_timestamp(1764200000, 0).unwrap().to_rfc3339());
+        assert_eq!(q["currency"], "TRY");
+
+        let no_name = normalize_quote(&json!({"symbol": "XU100.IS"}));
+        assert_eq!(no_name["name"], "XU100");
+    }
+
+    #[test]
+    fn chart_meta_fallback_uses_previous_close() {
+        let meta = json!({
+            "regularMarketPrice": 100.0, "chartPreviousClose": 80.0,
+            "currency": "TRY", "shortName": "TEST"
+        });
+        let q = chart_from_meta("TEST.IS", meta.as_object().unwrap()).unwrap();
+        assert_eq!(q["symbol"], "TEST.IS");
+        assert_eq!(q["regularMarketChangePercent"], 25.0);
+        let empty = json!({});
+        assert_eq!(chart_from_meta("TEST.IS", empty.as_object().unwrap()).unwrap()["regularMarketPrice"], Value::Null);
+    }
+
+    #[test]
+    fn rejects_html_crumb_responses() {
+        assert!(valid_crumb("A1b2C3"));
+        assert!(!valid_crumb(""));
+        assert!(!valid_crumb("<html>crumb</html>"));
+        assert!(!valid_crumb("abc def"));
+        assert!(!valid_crumb(&"x".repeat(65)));
+    }
+
+    #[test]
+    fn urlencodes_query_values() {
+        assert_eq!(urlencode("XU100.IS,THYAO.IS"), "XU100.IS%2CTHYAO.IS");
+        assert_eq!(urlencode("a-b_c~1"), "a-b_c~1");
     }
 }

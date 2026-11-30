@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust:
+    name: Rust birim testleri (core)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kod
+        uses: actions/checkout@v4
+
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+
+      - name: cargo test
+        run: cargo test --manifest-path core/Cargo.toml
+
+  scripts:
+    name: Sürüm kontrolü ve Script testleri
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kod
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sürüm tutarlılığı
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            node scripts/check-version.mjs "${GITHUB_REF_NAME#v}"
+          else
+            node scripts/check-version.mjs
+          fi
+
+      - name: node --test
+        run: node --test scripts/*.test.mjs

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Tarih_Date Tarih="27.11.2026" Bulten_No="2026/231">
+  <Currency CurrencyCode="USD" Kod="USD">
+    <Unit>1</Unit>
+    <Isim>ABD Dolar&#305;</Isim>
+    <CurrencyName>ABD Doları</CurrencyName>
+    <ForexBuying>41,2350</ForexBuying>
+    <ForexSelling>41,3450</ForexSelling>
+    <BanknoteBuying>41,1000</BanknoteBuying>
+    <BanknoteSelling>41,5000</BanknoteSelling>
+  </Currency>
+  <Currency Kod="EUR">
+    <Unit>1</Unit>
+    <Isim>Euro</Isim>
+    <ForexBuying>1.234,56</ForexBuying>
+    <ForexSelling>1.235,00</ForexSelling>
+  </Currency>
+  <Currency Kod="BOZUK">
+    <Unit>1</Unit>
+    <ForexBuying></ForexBuying>
+  </Currency>
+</Tarih_Date>

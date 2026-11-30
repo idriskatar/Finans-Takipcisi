@@ -2,8 +2,7 @@
 
 **Geliştirici:** İdris KATAR  
 **Lisans:** MIT  
-**Sürüm:** 1.0.0  
-**Platformlar:** Windows, macOS (Intel + Apple Silicon), Linux
+**Sürüm:** 1.7.0 · **Platformlar:** Windows, macOS (Intel + Apple Silicon), Linux, Android/iOS (bkz. `MOBILE_PLAN.md`)
 
 ## 1. Masaüstü uygulaması (Rust + Tauri v2)
 

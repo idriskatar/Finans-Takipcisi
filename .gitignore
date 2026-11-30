@@ -7,6 +7,7 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/.cargo/
 core/target/
+core/Cargo.lock
 mobile/src-tauri/target/
 mobile/src-tauri/gen/
 mobile/src-tauri/.cargo/
@@ -22,6 +23,11 @@ mobile/src-tauri/.cargo/
 *.pdb
 *.ilk
 *.obj
+
+# Android imzalama anahtarları (asla depoya eklenmez)
+*.jks
+*.keystore
+release-secrets.txt
 
 # Geçici / yerel
 *.log

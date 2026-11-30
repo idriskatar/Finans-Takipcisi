@@ -56,11 +56,56 @@ Bu yöntem "sessiz kurulum" değildir. Android'de sessiz kurulum için
 `REQUEST_INSTALL_PACKAGES` izni + FileProvider + native Intent köprüsü gerekir;
 bu ayrı bir iş olarak eklenebilir.
 
+### Android yayın anahtarı (önerilir)
+
+`Build Mobile` workflow'u, aşağıdaki secret'lar **tanımlıysa** APK'yı kalıcı yayın
+anahtarıyla imzalar; tanımlı değilse eskisi gibi geçici debug anahtarı kullanılır.
+
+| Secret | Değer |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Keystore dosyasının base64 çıktısı (`base64 -w0 release.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore parolası |
+| `ANDROID_KEY_ALIAS` | Anahtar takma adı (ör. `finans`) |
+| `ANDROID_KEY_PASSWORD` | Anahtar parolası |
+
+Anahtarı yerelde üretmek için (Java `keytool` gerekir):
+
+```bash
+keytool -genkeypair -v -keystore release.jks -alias finans \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 release.jks      # Windows PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes('release.jks'))
+```
+
+Keystore'u **asla** depoya eklemeyin; password/alias dahil dört değeri GitHub Secret
+olarak saklayın ve çevrimdışı bir yedeğini alın. Anahtar kaybolursa yüklü
+uygulamaları güncellemek imkânsız olur. `versionCode` sürümden türetilir
+(`1.7.0 → 1007004`); tag'de sürümü yükseltmek yeterlidir.
+
+**Tek adımda üretim:** `scripts/keystore.ps1` dosyasını depo dışında bir klasöre
+kopyalayıp PowerShell'de çalıştırın. Android Studio gerekmez; JDK yoksa betik
+`winget` ile Temurin 17'yi kurar, anahtarı üretir, base64'ü panoya kopyalar ve dört
+secret değerini `release-secrets.txt` içine yazar (dosya parola içerir, işiniz bitince
+silin). Var olan bir anahtarın üzerine yazmak için `-Force` gerekir — bu imzayı
+değiştirir ve kullanıcıların bir kez kaldırıp kurmasına yol açar.
+
+**Tek seferlik geçiş:** debug anahtarıyla imzalanmış bir APK'nın üzerine yayın
+anahtarlı sürüm **kurulamaz** (`INSTANCE_ID` / imza uyuşmazlığı). Kullanıcılar
+mevcut uygulamayı kaldırıp yenisini kurmalıdır; bu, uygulama verilerini de siler.
+Bu yüzden Ayarlar → **Veri yedeği** bölümünden JSON yedeği alınmasını önerin.
+Anahtar değişikliğinden sonra tüm güncellemeler kaldırmadan çalışır.
+
+**Bilinmeyen kaynaklardan kurulum:** APK, GitHub Releases üzerinden dağıtılır.
+Kullanıcı indirdikten sonra Android "Bilinmeyen uygulamaları yükle" iznini
+tarayıcıya/dosya yöneticisine verir ve "Güncelle"yi seçer. Play Store şart değildir;
+Play Protect uyarısı çıkarsa "Yine de yükle" seçeneği kullanılabilir. İleride Play
+Store'a çıkılırsa Play App Signing farklı bir anahtar kullanabilir; bu durumda
+sideload ve Play sürümleri birbirinin üzerine güncellenemez.
+
 ## 4. Sürüm yayınlama
 
 ```bash
-git tag v1.6.4
-git push origin v1.6.4
+git tag v1.7.0
+git push origin v1.7.0
 ```
 
 - **Build Desktop** → taslak Release (exe/dmg/AppImage + `latest.json`)
