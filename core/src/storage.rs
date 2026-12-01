@@ -10,8 +10,6 @@ pub struct Storage {
     pub path: PathBuf,
 }
 
-type PortfolioMap = HashMap<String, Value>;
-
 fn default_data() -> Value {
     json!({
         "settings": { "theme": "system", "bist": 30, "tcmb": 60, "spread": 5 },
@@ -67,63 +65,59 @@ impl Storage {
         let text = fs::read_to_string(self.cache_path(name)).await.ok()?;
         serde_json::from_str::<Value>(&text).ok()
     }
-    pub async fn save_portfolio(&self, portfolio: &PortfolioMap) -> std::io::Result<()> {
-        let tmp = self.path.with_extension("tmp_portfolio");
-        let body = serde_json::to_string_pretty(portfolio).unwrap_or_else(|_| "{}".to_string());
-        fs::write(&tmp, body).await?;
-        fs::rename(&tmp, &self.path).await
+
+    /// Portföy verisini diske kaydeder.
+    pub async fn save_portfolio(&self, portfolio: &HashMap<String, Value>) -> std::io::Result<()> {
+        fs::create_dir_all(self.cache_dir()).await?;
+        let wrapper = json!({
+            "at": chrono::Utc::now().to_rfc3339(),
+            "data": portfolio,
+        });
+        let path = self.cache_path("portfolio");
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_string(&wrapper).unwrap_or_default()).await?;
+        fs::rename(&tmp, path).await
     }
 
-    /// Diskten portföy verisini yükler.
-    pub async fn load_portfolio(&self) -> Option<PortfolioMap> {
-        let text = fs::read_to_string(&self.path).await.ok()?;
-        serde_json::from_str::<PortfolioMap>(&text).ok()
+    /// Cache'dan portföyi okur.
+    pub async fn load_portfolio(&self) -> Option<HashMap<String, Value>> {
+        let text = fs::read_to_string(self.cache_path("portfolio")).await.ok()?;
+        let v = serde_json::from_str::<Value>(&text).ok()?;
+        let data = v["data"].as_object()?.clone();
+        Some(
+            data.into_iter()
+                .map(|(k, v)| (k, v))
+                .collect()
+        )
     }
 
-    /// Portföy girdisini günceller (code bazlı).
-    pub async fn update_portfolio_entry(
-        &mut self,
-        code: String,
-        buy_price: f64,
-        quantity: f64,
-        bought_at: String,
-    ) -> std::io::Result<()> {
-        let mut portfolio = match self.load_portfolio().await {
-            Some(p) => p,
-            None => HashMap::new(),
-        };
-        portfolio.insert(
-            code.clone(),
-            json!({
-                "buy_price": buy_price,
-                "quantity": quantity,
-                "bought_at": bought_at,
-            }),
-        );
+    /// Portföye yeni bir girdi ekler (ya da mevcut'u günceller).
+    pub async fn update_portfolio_entry(&self, code: String, buy_price: f64, quantity: f64, bought_at: String) -> std::io::Result<()> {
+        let mut portfolio = self.load_portfolio().await.unwrap_or_default();
+        let entry = json!({
+            "buy_price": buy_price,
+            "quantity": quantity,
+            "bought_at": bought_at
+        });
+        portfolio.insert(code, entry);
         self.save_portfolio(&portfolio).await
     }
 
-    /// Portföyden girdiyi kaldırır.
-    pub async fn remove_portfolio_entry(&mut self, code: String) -> std::io::Result<()> {
-        let mut portfolio = match self.load_portfolio().await {
-            Some(p) => p,
-            None => HashMap::new(),
-        };
+    /// Portföydan bir kodu kaldırır.
+    pub async fn remove_portfolio_entry(&self, code: String) -> std::io::Result<()> {
+        let mut portfolio = self.load_portfolio().await.unwrap_or_default();
         portfolio.remove(&code);
         self.save_portfolio(&portfolio).await
     }
 
-    /// Mevcut fiyatlar üzerinden portföyün toplam değerini hesaplar.
+    /// Portföy toplam değerini current fiyatlarla hesaplar.
     pub async fn portfolio_value(&self, current_prices: &HashMap<String, f64>) -> f64 {
-        let portfolio = match self.load_portfolio().await {
-            Some(p) => p,
-            None => return 0.0,
-        };
-        let mut total: f64 = 0.0;
+        let portfolio = self.load_portfolio().await.unwrap_or_default();
+        let mut total = 0.0;
         for (code, entry) in &portfolio {
-            if let Some(&price) = current_prices.get(code) {
-                if let Some(quantity) = entry["quantity"].as_f64() {
-                    total += price * quantity;
+            if let Some(price) = entry.get("buy_price").and_then(|p| p.as_f64()) {
+                if let Some(curr) = current_prices.get(code) {
+                    total += price * entry.get("quantity").and_then(|q| q.as_f64()).unwrap_or(0.0);
                 }
             }
         }
@@ -134,7 +128,6 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::AppState;
 
     fn tmp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

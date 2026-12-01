@@ -1,5 +1,6 @@
-use finans_core::{history::HistoryStore, sources, state::AppState, storage::Storage};
+﻿use finans_core::{history::HistoryStore, sources, state::AppState, storage::Storage};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
@@ -102,25 +103,25 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 
 #[tauri::command]
 fn portfolio_load(state: tauri::State<'_, AppState>) -> Result<Value, String> {
-    tauri::async_runtime::block_on(state.storage.load_portfolio()).map(|p| {
-        serde_json::to_value(p).unwrap_or_default()
-    }).map_err(|e| e.to_string())
+    let portfolio = tauri::async_runtime::block_on(state.storage.load_portfolio()).ok_or_else(|| "No portfolio data".to_string())?;
+    Ok(serde_json::to_value(portfolio).unwrap_or_default())
 }
 
 #[tauri::command]
 fn portfolio_add(state: tauri::State<'_, AppState>, code: String, buy_price: f64, quantity: f64, bought_at: String) -> Result<(), String> {
-    tauri::async_runtime::block_on(state.storage.update_portfolio_entry(code, buy_price, quantity, bought_at)).map_err(|e| e.to_string())
+    let result = tauri::async_runtime::block_on(state.storage.update_portfolio_entry(code, buy_price, quantity, bought_at));
+    result.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn portfolio_remove(state: tauri::State<'_, AppState>, code: String) -> Result<(), String> {
-    tauri::async_runtime::block_on(state.storage.remove_portfolio_entry(code)).map_err(|e| e.to_string())
+    let result = tauri::async_runtime::block_on(state.storage.remove_portfolio_entry(code));
+    result.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: Vec<(String, f64)>) -> Result<Value, String> {
-    let prices: HashMap<String, f64> = current_prices.into_iter().collect();
-    let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&prices));
+async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: HashMap<String, f64>) -> Result<Value, String> {
+    let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&current_prices));
     Ok(json!({ "value": value }))
 }
 
