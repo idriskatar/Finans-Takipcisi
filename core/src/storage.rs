@@ -1,4 +1,5 @@
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio::fs;
 
@@ -8,6 +9,8 @@ use tokio::fs;
 pub struct Storage {
     pub path: PathBuf,
 }
+
+type PortfolioMap = HashMap<String, Value>;
 
 fn default_data() -> Value {
     json!({
@@ -63,6 +66,68 @@ impl Storage {
     pub async fn load_cache(&self, name: &str) -> Option<Value> {
         let text = fs::read_to_string(self.cache_path(name)).await.ok()?;
         serde_json::from_str::<Value>(&text).ok()
+    }
+    pub async fn save_portfolio(&self, portfolio: &PortfolioMap) -> std::io::Result<()> {
+        let tmp = self.path.with_extension("tmp_portfolio");
+        let body = serde_json::to_string_pretty(portfolio).unwrap_or_else(|_| "{}".to_string());
+        fs::write(&tmp, body).await?;
+        fs::rename(&tmp, &self.path).await
+    }
+
+    /// Diskten portföy verisini yükler.
+    pub async fn load_portfolio(&self) -> Option<PortfolioMap> {
+        let text = fs::read_to_string(&self.path).await.ok()?;
+        serde_json::from_str::<PortfolioMap>(&text).ok()
+    }
+
+    /// Portföy girdisini günceller (code bazlı).
+    pub async fn update_portfolio_entry(
+        &mut self,
+        code: String,
+        buy_price: f64,
+        quantity: f64,
+        bought_at: String,
+    ) -> std::io::Result<()> {
+        let mut portfolio = match self.load_portfolio().await {
+            Some(p) => p,
+            None => HashMap::new(),
+        };
+        portfolio.insert(
+            code.clone(),
+            json!({
+                "buy_price": buy_price,
+                "quantity": quantity,
+                "bought_at": bought_at,
+            }),
+        );
+        self.save_portfolio(&portfolio).await
+    }
+
+    /// Portföyden girdiyi kaldırır.
+    pub async fn remove_portfolio_entry(&mut self, code: String) -> std::io::Result<()> {
+        let mut portfolio = match self.load_portfolio().await {
+            Some(p) => p,
+            None => HashMap::new(),
+        };
+        portfolio.remove(&code);
+        self.save_portfolio(&portfolio).await
+    }
+
+    /// Mevcut fiyatlar üzerinden portföyün toplam değerini hesaplar.
+    pub async fn portfolio_value(&self, current_prices: &HashMap<String, f64>) -> f64 {
+        let portfolio = match self.load_portfolio().await {
+            Some(p) => p,
+            None => return 0.0,
+        };
+        let mut total: f64 = 0.0;
+        for (code, entry) in &portfolio {
+            if let Some(&price) = current_prices.get(code) {
+                if let Some(quantity) = entry["quantity"].as_f64() {
+                    total += price * quantity;
+                }
+            }
+        }
+        total
     }
 }
 

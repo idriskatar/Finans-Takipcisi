@@ -100,6 +100,30 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(&url, None::<&str>).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn portfolio_load(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    tauri::async_runtime::block_on(state.storage.load_portfolio()).map(|p| {
+        serde_json::to_value(p).unwrap_or_default()
+    }).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn portfolio_add(state: tauri::State<'_, AppState>, code: String, buy_price: f64, quantity: f64, bought_at: String) -> Result<(), String> {
+    tauri::async_runtime::block_on(state.storage.update_portfolio_entry(code, buy_price, quantity, bought_at)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn portfolio_remove(state: tauri::State<'_, AppState>, code: String) -> Result<(), String> {
+    tauri::async_runtime::block_on(state.storage.remove_portfolio_entry(code)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: Vec<(String, f64)>) -> Result<Value, String> {
+    let prices: HashMap<String, f64> = current_prices.into_iter().collect();
+    let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&prices));
+    Ok(json!({ "value": value }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -119,7 +143,11 @@ pub fn run() {
             save_user_data,
             history,
             check_update,
-            open_url
+            open_url,
+            portfolio_load,
+            portfolio_add,
+            portfolio_remove,
+            portfolio_value
         ])
         .run(tauri::generate_context!())
         .expect("mobil uygulama başlatılamadı");
