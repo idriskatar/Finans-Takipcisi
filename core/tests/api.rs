@@ -22,6 +22,51 @@ async fn get(app: &axum::Router, uri: &str) -> (u16, Value) {
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
+async fn send(app: &axum::Router, method: &str, uri: &str, body: Option<Value>) -> (u16, Value) {
+    let mut builder = axum::http::Request::builder().method(method).uri(uri);
+    let payload = match body {
+        Some(v) => {
+            builder = builder.header("content-type", "application/json");
+            axum::body::Body::from(serde_json::to_string(&v).unwrap())
+        }
+        None => axum::body::Body::empty(),
+    };
+    let res = app.clone().oneshot(builder.body(payload).unwrap()).await.unwrap();
+    let status = res.status().as_u16();
+    let bytes = axum::body::to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn portfolio_endpoints_value_with_live_prices() {
+    let storage = tmp("portfolio");
+    let state = AppState::new(storage.clone());
+    state.set_bist(json!({"items": [{"code": "THYAO", "price": 280.0}]})).await;
+    let app = build_router(state, "x");
+
+    let (status, added) = send(&app, "POST", "/portfolio", Some(json!({
+        "code": "thyao", "buyPrice": 250.0, "quantity": 2.0, "boughtAt": "2026-12-01"
+    }))).await;
+    assert_eq!(status, 200);
+    assert_eq!(added["count"], 1);
+    assert_eq!(added["positions"][0]["code"], "THYAO");
+    assert_eq!(added["value"], 560.0);
+    assert_eq!(added["profit"], 60.0);
+
+    let (_, listed) = get(&app, "/portfolio").await;
+    assert_eq!(listed["value"], 560.0);
+
+    let (bad, _) = send(&app, "POST", "/portfolio", Some(json!({
+        "code": "X", "buyPrice": 1.0, "quantity": 0.0
+    }))).await;
+    assert_eq!(bad, 400);
+
+    let (status, removed) = send(&app, "DELETE", "/portfolio/THYAO", None).await;
+    assert_eq!(status, 200);
+    assert_eq!(removed["count"], 0);
+    let _ = std::fs::remove_dir_all(storage.path.parent().unwrap());
+}
+
 #[tokio::test]
 async fn health_prices_and_sources() {
     let storage = tmp("health");

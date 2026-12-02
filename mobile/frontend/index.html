@@ -36,7 +36,7 @@ header .st{font-size:11.5px;color:var(--mute)}
 main{padding:12px 12px calc(104px + var(--safe-bottom,0px));max-width:760px;margin:0 auto}
 .update{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--box);border-bottom:1px solid var(--brass);padding:9px 14px;font-size:12.5px;color:var(--ink)}
 .view{display:none}.view.on{display:block}
-input[type=search],select,input[type=number]{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;min-width:0}
+input[type=search],select,input[type=number],input[type=date]{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;min-width:0}
 input[type=search]{width:100%;margin-bottom:10px}
 .toolrow{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
 .toolrow select{flex:1;min-width:120px}
@@ -75,6 +75,11 @@ details .kv span:nth-child(odd){color:var(--mute)}
 .alarmrow{display:flex;gap:6px;align-items:center;margin-top:7px}
 .alarmrow input{width:88px}
 .backup{width:100%;min-height:84px;margin:2px 0 8px;font:12px/1.4 ui-monospace,monospace;padding:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px}
+.port-form{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.port-form input{width:calc(50% - 3px);min-width:0}
+.port-form input.code{width:100%}
+.port-form button{flex:1;min-width:120px}
+#portfolioChart{width:100%;height:120px;display:block;border:1px solid var(--line);border-radius:9px;background:var(--box);margin:8px 0}
 .toast{position:fixed;left:14px;right:14px;bottom:calc(82px + var(--safe-bottom,0px));z-index:50;background:var(--panel);border:1px solid var(--brass);border-left:4px solid var(--brass);border-radius:9px;padding:11px 13px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);display:flex;overflow-x:auto}
 nav button{flex:1;min-width:58px;border:0;background:none;color:var(--mute);font:600 10.5px system-ui;padding:9px 3px calc(9px + var(--safe-bottom,env(safe-area-inset-bottom,0px)));cursor:pointer}
@@ -140,6 +145,21 @@ a{color:var(--brass)}
     <div id="kriptoList"></div>
   </section>
 
+  <section class="view" id="v-portfolio">
+    <div class="section">Portföy</div>
+    <div class="kcards" id="portKpis"></div>
+    <canvas id="portfolioChart" height="120" aria-label="Portföy değeri grafiği (7 gün)"></canvas>
+    <div class="port-form">
+      <input id="portCode" class="code" placeholder="Kod (THYAO, BTC, USD)">
+      <input id="portBuy" type="number" min="0" step="any" placeholder="Alış fiyatı">
+      <input id="portQty" type="number" min="0" step="any" placeholder="Adet">
+      <input id="portDate" type="date">
+      <button class="ghost" id="portAdd">Ekle / güncelle</button>
+    </div>
+    <div id="portfolioList"></div>
+    <p class="mute" style="font-size:11px;margin:6px 4px">Güncel fiyat BIST / kripto / HAREM / TCMB kaynaklarından alınır; fiyat yoksa alış fiyatı kullanılır (≈).</p>
+  </section>
+
   <section class="view" id="v-ayarlar">
     <div class="section">Kaynak durumu</div><div id="sourceList"></div>
     <div class="section">Görünüm ve yenileme</div>
@@ -154,7 +174,7 @@ a{color:var(--brass)}
     <p class="mute" style="font-size:11px;margin:-2px 4px 0">Alarm bildirimleri uygulama açıkken çalışır; arka planda fiyat izleme için push altyapısı gerekir.</p>
     <div class="section">Hakkında</div>
     <div class="card">
-      <b>Finans Takipçisi</b> <span class="mute">v1.8.0</span>
+      <b>Finans Takipçisi</b> <span class="mute">v1.9.0</span>
       <p class="mute">Geliştirici: <b>İdris KATAR</b> · MIT Lisansı</p>
       <p>Harem Altın, BIST 100, TCMB ve Kripto piyasaları aynı ekranda izlenir.</p>
       <p class="mute">Kaynaklar: Harem Socket.IO · Borsa İstanbul / Yahoo Finance · TCMB · Binance · BtcTurk. Veriler bilgilendirme amaçlıdır, yatırım tavsiyesi değildir.</p>
@@ -218,7 +238,7 @@ const DEFAULT={theme:"system",refresh:5,spread:5};
 let snap=null,ud={settings:{...DEFAULT},favorites:[]},view="fav";
 let group="all",hq="",hideSus=false,bq="",bSort="",bDir=-1,tq="",kFilter="all",kq="",kSort="",kDir=-1,timer=null;
 
-const VIEWS=[["fav","Favoriler"],["harem","Harem"],["bist","BIST"],["tcmb","TCMB"],["kripto","Kripto"],["ayarlar","Ayarlar"]];
+const VIEWS=[["fav","Favoriler"],["harem","Harem"],["bist","BIST"],["tcmb","TCMB"],["kripto","Kripto"],["portfolio","Portföy"],["ayarlar","Ayarlar"]];
 const GROUPS=[["all","Tümü"],["altin","Altın"],["sarrafiye","Sarrafiye"],["doviz","Döviz"],["parite","Parite"],["maden","Maden"],["diger","Diğer"]];
 const SRC={harem:"Harem Altın",bist:"BIST 100",tcmbToday:"TCMB gösterge",tcmbHourly:"TCMB saat başı",kripto:"Kripto"};
 const FAV_ORDER=["harem","bist","tcmbHourly","tcmbToday","kripto"];
@@ -227,7 +247,7 @@ for(const [k,label] of VIEWS){const b=document.createElement("button");b.textCon
 for(const [k,label] of GROUPS){const b=document.createElement("button");b.textContent=label;b.dataset.g=k;b.onclick=()=>{group=k;renderChips();renderHarem()};$("haremChips").append(b)}
 for(const [k,label] of [["all","Tümü"],["up","Yükselenler"],["down","Düşenler"],["vol","Hacim"]]){const b=document.createElement("button");b.textContent=label;b.dataset.k=k;b.onclick=()=>{kFilter=k;kSort="";renderKTabs();renderKripto()};$("kTabs").append(b)}
 
-function show(k){view=k;for(const b of $("nav").children)b.classList.toggle("on",b.dataset.v===k);for(const [n] of VIEWS)$("v-"+n).classList.toggle("on",n===k);render()}
+function show(k){view=k;for(const b of $("nav").children)b.classList.toggle("on",b.dataset.v===k);for(const [n] of VIEWS)$("v-"+n).classList.toggle("on",n===k);render();if(k==="portfolio")loadPortfolio()}
 function renderChips(){for(const b of $("haremChips").children)b.classList.toggle("on",b.dataset.g===group)}
 function renderKTabs(){for(const b of $("kTabs").children)b.classList.toggle("on",b.dataset.k===kFilter)}
 function n2(v,d=2){if(v==null||!isFinite(v))return "–";return new Intl.NumberFormat("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(v)}
@@ -270,8 +290,116 @@ function renderKripto(){const box=$("kriptoList");box.textContent="";renderKCard
 
 function renderSourceHealth(){const box=$("sourceList");box.textContent="";const HEALTH={harem:"Harem Altın",tcmb:"TCMB",bist:"BIST 100",kripto:"Kripto"};const estimated=snap?.kripto?.meta?.estimatedCount??0;for(const [k,label] of Object.entries(HEALTH)){const s=snap?.health?.[k]??{};const st=!s.ok?"err":s.from_cache?"cached":"ok";const d=text("div","setting");const l=text("span");const dot=text("span","dot "+st);l.append(dot,document.createTextNode(label));let info=s.last_data_at?timeText(s.last_data_at)+(s.error?" · "+s.error:""):(s.error??(s.ok?"canlı":"veri yok"));if((k==="bist"&&snap?.bist?.stale)||(k==="tcmb"&&snap?.tcmb?.stale)||(k==="kripto"&&snap?.kripto?.stale))info+=" · bayat";if(k==="bist"&&snap?.bist?.fallback)info+=" · yedek liste";if(k==="kripto"&&estimated)info+=" · "+estimated+" tahmini TL";d.append(l,text("span","mute",info));box.append(d)}}
 
-function render(){if(!snap){$("status").textContent="veri yükleniyor…";empty($("favList"),"");empty($("haremList"),"Kayıt yok.");empty($("bistList"),"BIST verisi bekleniyor…");empty($("tcmbList"),"TCMB verisi bekleniyor…");empty($("kriptoList"),"Kripto verisi bekleniyor…");openDetailCode=null;return}const h=snap.health||{};$("status").textContent=h.harem?.ok?"canlı":(h.tcmb?.ok||h.bist?.ok||h.kripto?.ok)?"veri var":"bekleniyor";if(view==="fav")renderFav();else if(view==="harem")renderHarem();else if(view==="bist")renderBist();else if(view==="tcmb")renderTcmb();else if(view==="kripto")renderKripto();else if(view==="ayarlar")renderSourceHealth()}// Restore any previously open detail if its code still exists in the new datarenderDetail(openDetailCode)}
-async function refresh(){try{snap=await invoke("snapshot");const prevCode=openDetailCode;openDetailCode=null;render()}catch{$("status").textContent="bağlantı hatası"}}
+// ---------- Portföy (core/storage + invoke komutları) ----------
+let portfolioData={value:0,cost:0,profit:0,profitPct:0,count:0,positions:[]},portChartSeq=0;
+const PORT_SOURCES=["bist","kripto","harem","tcmb"];
+const todayISO=()=>new Date().toISOString().slice(0,10);
+const pmoney=v=>n2(v??0,2)+" ₺";
+
+function renderPortfolio(){
+  const box=$("portKpis");box.textContent="";
+  const kv=(lb,v,s,c)=>{const d=text("div","kpi");d.append(text("div","lb",lb),text("div","v",v),text("div","s "+(c??""),s));return d};
+  box.append(kv("Değer",pmoney(portfolioData.value),(portfolioData.count||0)+" pozisyon"),kv("Maliyet",pmoney(portfolioData.cost),"toplam alış"),kv("Kâr / Zarar",pmoney(portfolioData.profit),pct(portfolioData.profitPct),cls(portfolioData.profit)));
+  const list=$("portfolioList");list.textContent="";
+  const positions=portfolioData.positions||[];
+  if(!positions.length){empty(list,"Henüz pozisyon yok. Kod, alış fiyatı ve adet girip ekleyin.");return}
+  for(const p of positions){
+    const del=text("button","star","×");del.title=p.code+" pozisyonunu sil";del.onclick=()=>removePortfolio(p.code);
+    const rows=[{text:"Adet "+n2(p.quantity,4)},{text:"Alış "+n2(p.buyPrice)+" ₺"},{text:"Güncel "+n2(p.price)+(p.priced?" ₺":" ₺ ≈"),cls:p.priced?"":"mute"},{text:"Değer "+n2(p.value)+" ₺"},{text:pct(p.profitPct)+" · "+n2(p.profit)+" ₺",cls:cls(p.profit)}];
+    const c=card(p.code,null,rows,[text("div","sub","Alış: "+(p.boughtAt||"–"))],del);list.append(c)
+  }
+}
+
+async function loadPortfolio(){
+  try{portfolioData=(await invoke("portfolio_summary"))||portfolioData;renderPortfolio();renderPortfolioChart()}
+  catch{toast("Portföy yüklenemedi.")}
+}
+
+async function addPortfolio(){
+  const code=$("portCode").value.trim().toUpperCase();
+  const buyPrice=Number($("portBuy").value),quantity=Number($("portQty").value);
+  const boughtAt=$("portDate").value||todayISO();
+  if(!code||!Number.isFinite(buyPrice)||buyPrice<=0||!Number.isFinite(quantity)||quantity<=0){toast("Kod, alış fiyatı ve adet girin.");return}
+  try{
+    await invoke("portfolio_add",{code,buyPrice,quantity,boughtAt});
+    $("portCode").value="";$("portBuy").value="";$("portQty").value="";
+    toast(code+" portföye eklendi.");loadPortfolio()
+  }catch(e){toast("Portföy kaydedilemedi: "+(e?.message||e))}
+}
+
+async function removePortfolio(code){
+  try{await invoke("portfolio_remove",{code});toast(code+" portföyden çıkarıldı.");loadPortfolio()}
+  catch{toast("Pozisyon silinemedi.")}
+}
+
+function portHistoryPrices(record,source){
+  const map=new Map();
+  const put=(code,price)=>{const p=Number(price);if(code&&Number.isFinite(p)&&p>0)map.set(String(code).toUpperCase(),p)};
+  if(!record||!Array.isArray(record.items))return map;
+  if(source==="tcmb"){for(const [code,v] of Object.entries(record.items))put(code,v.buy)}
+  else{for(const item of record.items)put(item.code,source==="kripto"?item.tl:(item.sell??item.price))}
+  return map;
+}
+
+function portSeries(lists){
+  const byTime=new Map();
+  lists.forEach((data,i)=>{for(const rec of (data?.items||[])){
+    if(!rec.at)continue;
+    const key=rec.at.slice(0,16);
+    if(!byTime.has(key))byTime.set(key,new Map());
+    const bucket=byTime.get(key);
+    for(const [code,price] of portHistoryPrices(rec,PORT_SOURCES[i]))bucket.set(code,price)
+  }});
+  const positions=portfolioData.positions||[];
+  const points=[...byTime.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([at,prices])=>{
+    let total=0,hits=0;
+    for(const p of positions){const price=prices.get(String(p.code).toUpperCase());if(price!=null){total+=price*p.quantity;hits++}}
+    return hits?{at,value:total}:null
+  }).filter(Boolean);
+  if(positions.length&&portfolioData.value>0)points.push({at:new Date().toISOString().slice(0,16),value:portfolioData.value});
+  return points;
+}
+
+function drawPortfolioChart(points){
+  const cv=$("portfolioChart");if(!cv)return;
+  const w=cv.clientWidth||320,h=120,dpr=window.devicePixelRatio||1;
+  cv.width=Math.max(1,Math.round(w*dpr));cv.height=Math.round(h*dpr);
+  const ctx=cv.getContext("2d");if(!ctx)return;
+  ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+  const css=getComputedStyle(document.documentElement);
+  const grid=css.getPropertyValue("--line").trim()||"#dde1e6";
+  const ink=css.getPropertyValue("--ink").trim()||"#1a1f27";
+  const brass=css.getPropertyValue("--brass").trim()||"#8a6210";
+  ctx.strokeStyle=grid;ctx.lineWidth=1;
+  for(let i=1;i<4;i++){const y=h*i/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+  if(points.length<2){ctx.fillStyle=ink;ctx.font="11px system-ui";ctx.textAlign="center";ctx.fillText("Grafik için geçmiş fiyat birikiyor (5 dk aralıklarla)",w/2,h/2);return}
+  const vals=points.map(p=>p.value),min=Math.min(...vals),max=Math.max(...vals);
+  const span=max-min||Math.max(1,Math.abs(max)*0.01);
+  const x=i=>8+(i/(points.length-1))*(w-16);
+  const y=v=>h-16-((v-min)/span)*(h-34);
+  ctx.beginPath();ctx.moveTo(x(0),h-14);points.forEach((p,i)=>ctx.lineTo(x(i),y(p.value)));ctx.lineTo(x(points.length-1),h-14);ctx.closePath();
+  ctx.globalAlpha=.12;ctx.fillStyle=brass;ctx.fill();ctx.globalAlpha=1;
+  ctx.beginPath();points.forEach((p,i)=>(i?ctx.lineTo(x(i),y(p.value)):ctx.moveTo(x(i),y(p.value))));
+  ctx.strokeStyle=brass;ctx.lineWidth=2;ctx.lineJoin="round";ctx.stroke();
+  const last=points[points.length-1];
+  ctx.beginPath();ctx.arc(x(points.length-1),y(last.value),3,0,Math.PI*2);ctx.fillStyle=brass;ctx.fill();
+  ctx.fillStyle=ink;ctx.font="10px system-ui";ctx.textAlign="left";ctx.fillText(points[0].at.slice(11,16),8,h-3);
+  ctx.textAlign="right";ctx.fillText(last.at.slice(11,16),w-8,h-3);
+}
+
+async function renderPortfolioChart(){
+  const seq=++portChartSeq;
+  try{
+    const lists=await Promise.all(PORT_SOURCES.map(src=>invoke("history",{source:src,range:"7d"}).catch(()=>({items:[]}))));
+    if(seq===portChartSeq)drawPortfolioChart(portSeries(lists))
+  }catch{drawPortfolioChart([])}
+}
+
+$("portDate").value=todayISO();
+$("portAdd").onclick=addPortfolio;
+
+function render(){if(!snap){$("status").textContent="veri yükleniyor…";empty($("favList"),"");empty($("haremList"),"Kayıt yok.");empty($("bistList"),"BIST verisi bekleniyor…");empty($("tcmbList"),"TCMB verisi bekleniyor…");empty($("kriptoList"),"Kripto verisi bekleniyor…");openDetailCode=null;return}const h=snap.health||{};$("status").textContent=h.harem?.ok?"canlı":(h.tcmb?.ok||h.bist?.ok||h.kripto?.ok)?"veri var":"bekleniyor";if(view==="fav")renderFav();else if(view==="harem")renderHarem();else if(view==="bist")renderBist();else if(view==="tcmb")renderTcmb();else if(view==="kripto")renderKripto();else if(view==="portfolio")renderPortfolio();else if(view==="ayarlar")renderSourceHealth()}// Restore any previously open detail if its code still exists in the new datarenderDetail(openDetailCode)}
+async function refresh(){try{snap=await invoke("snapshot");const prevCode=openDetailCode;openDetailCode=null;render();if(view==="portfolio")await loadPortfolio()}catch{$("status").textContent="bağlantı hatası"}}
 function restartTimer(){if(timer)clearInterval(timer);timer=setInterval(refresh,(ud.settings.refresh||5)*1000)}
 
 $("hideSus").onchange=e=>{hideSus=e.target.checked;renderHarem()};

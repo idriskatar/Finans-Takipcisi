@@ -1,5 +1,22 @@
 # Değişiklik kaydı
 
+## 1.9.0 (2026-12-02)
+
+### Eklendi
+- Portföy yönetimi: kod / alış fiyatı / adet / tarih ile pozisyon ekleme-güncelleme ve silme; masaüstü ile mobilde gerçek portföy sekmesi.
+- Güncel fiyatla değer, maliyet, kâr/zarar ve pozisyon bazlı kırılım (`portfolio_summary`); masaüstünde `/portfolio` GET/POST/DELETE uç noktaları, mobilde `portfolio_summary` invoke komutu.
+- Portföy değer grafiği: 7 günlük geçmiş örneklerinden 5 dakikalık noktalarla çizilen canvas grafiği. Chart.js CDN bağımlılığı kaldırıldı; çevrimdışı da çalışır.
+- `AppState::current_prices()`: HAREM satış, TCMB alış, BIST son ve kripto TL fiyatlarını koda göre birleştiren ortak değerleme kaynağı.
+- 4 yeni test: güncel fiyatla değerleme, fiyat yoksa alış fiyatına düşme, kaynak fiyatlarının birleşimi ve `/portfolio` uç noktaları.
+
+### Düzeltildi
+- `portfolio_value` alış fiyatını kullanıyor, güncel fiyatı yok sayıyordu. Artık güncel fiyatla hesaplar; fiyat bulunamazsa alış fiyatına düşer ve arayüzde `≈` ile işaretlenir.
+- Masaüstündeki Portföy sekmesi yer tutucuydu (değer `localStorage`'dan geliyor, grafik boştu); artık uygulama veri dosyasındaki gerçek pozisyonlara bağlı.
+- `core/src/storage.rs` içindeki kullanılmayan `AppState` import uyarısı giderildi.
+
+### Değiştirildi
+- Tüm platformlarda sürüm **1.9.0**; Android sürüm kodu sürümden otomatik türetilir.
+
 ## 1.8.0 (2026-11-30)
 
 ### Eklendi

@@ -1,7 +1,7 @@
-# Finans Takipçisi - Geliştirme Planı (v1.8.1)
+# Finans Takipçisi - Geliştirme Planı (v1.9.0)
 
 ## Genel Özet
-Uygulama v1.8.0'a sahip ve çok platformlu (Windows/macOS/Linux + Android + gelecekte iOS) bir finans takip uygulamasıdır. **Core Rust motoru** paylaşımlı olarak tüm platformlarda kullanılmaktadır.
+Uygulama v1.9.0'a sahip ve çok platformlu (Windows/macOS/Linux + Android + gelecekte iOS) bir finans takip uygulamasıdır. **Core Rust motoru** paylaşımlı olarak tüm platformlarda kullanılmaktadır.
 
 Bu plan, kullanıcı seçimine göre **UI Polishing** (mobil), **Desktop özellikler** ve **Cross-platform uyumluluk** üzerine organized.
 
@@ -69,8 +69,8 @@ Bu plan, kullanıcı seçimine göre **UI Polishing** (mobil), **Desktop özelli
 - **Sessiz Update**: Tauri'nin yerleşik `dialog: true` konfigürasyonu ile kullanıcı onayına bağlı güncelleme
 
 ### 2.2 Veri Görselleştirmeleri (Charts/Visualizations)
-- **Durum**: ⏳ Başlıyor
-- **Görev**: Portfolio grafikleri için Chart.js kütüphanesi eklendi, canvas elementi ve basit değer gösterimi desktop frontend'e (index.html) eklendi. Gerçek zamanlı veri bağlantısı için Tauri invoke entegrasyonu ileride eklenebilir. Kullanıcı, Portföy sekmesinde mevcut portfolio değerini görebilir.
+- **Durum**: ✅ TAMAMLANDI (v1.9.0)
+- **Görev**: Portföy sekmesi masaüstü ve mobilde gerçek veriye bağlandı. Pozisyon ekleme/güncelleme/silme, güncel fiyatla değer-maliyet-kâr/zarar özeti ve 7 günlük geçmişten canvas değer grafiği çalışıyor. Harici Chart.js bağımlılığı kaldırıldı.
 
 ### 2.3 Ayarlar Senkronizasyonu
 - **Durum**: ⏳ Bekliyor

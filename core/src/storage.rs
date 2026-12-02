@@ -2,7 +2,6 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio::fs;
-use crate::state::AppState;
 
 /// Ayarlar ve favoriler uygulamanın veri klasöründe tutulur.
 /// WebView origin'i (rastgele port) değişse de veriler korunur.
@@ -100,35 +99,77 @@ impl Storage {
             "quantity": quantity,
             "bought_at": bought_at
         });
-        portfolio.insert(code, entry);
+        portfolio.insert(code.trim().to_uppercase(), entry);
         self.save_portfolio(&portfolio).await
     }
 
     /// Portföydan bir kodu kaldırır.
     pub async fn remove_portfolio_entry(&self, code: String) -> std::io::Result<()> {
         let mut portfolio = self.load_portfolio().await.unwrap_or_default();
-        portfolio.remove(&code);
+        portfolio.remove(&code.trim().to_uppercase());
         self.save_portfolio(&portfolio).await
     }
 
-    /// Portföy toplam değerini current fiyatlarla hesaplar.
-    pub async fn portfolio_value(&self, current_prices: &HashMap<String, f64>) -> f64 {
+    /// Her pozisyonu güncel fiyatla değerler. Güncel fiyat yoksa alış fiyatına
+    /// düşer ve `priced: false` döner (kâr/zarar 0 kalır).
+    pub async fn portfolio_positions(&self, current_prices: &HashMap<String, f64>) -> Vec<Value> {
         let portfolio = self.load_portfolio().await.unwrap_or_default();
-        let mut total = 0.0;
-        for (code, entry) in &portfolio {
-            if let Some(price) = entry.get("buy_price").and_then(|p| p.as_f64()) {
-                if let Some(_curr) = current_prices.get(code) {
-                    total += price * entry.get("quantity").and_then(|q| q.as_f64()).unwrap_or(0.0);
-                }
-            }
-        }
-        total
+        let mut positions: Vec<Value> = portfolio.iter().map(|(code, entry)| {
+            let buy_price = entry.get("buy_price").and_then(Value::as_f64).unwrap_or(0.0);
+            let quantity = entry.get("quantity").and_then(Value::as_f64).unwrap_or(0.0);
+            let bought_at = entry.get("bought_at").and_then(Value::as_str).unwrap_or("").to_string();
+            let live = current_prices.get(code).copied()
+                .filter(|p| p.is_finite() && *p > 0.0);
+            let price = live.unwrap_or(buy_price);
+            let cost = buy_price * quantity;
+            let value = price * quantity;
+            let profit = value - cost;
+            json!({
+                "code": code,
+                "buyPrice": buy_price,
+                "quantity": quantity,
+                "boughtAt": bought_at,
+                "price": price,
+                "value": value,
+                "cost": cost,
+                "profit": profit,
+                "profitPct": if cost > 0.0 { profit / cost * 100.0 } else { 0.0 },
+                "priced": live.is_some(),
+            })
+        }).collect();
+        positions.sort_by(|a, b| a["code"].as_str().unwrap_or("").cmp(b["code"].as_str().unwrap_or("")));
+        positions
+    }
+
+    /// Toplam değer, maliyet ve kâr/zarar; arayüzün tek seferde ihtiyaç duyduğu özet.
+    pub async fn portfolio_summary(&self, current_prices: &HashMap<String, f64>) -> Value {
+        let positions = self.portfolio_positions(current_prices).await;
+        let sum = |key: &str| -> f64 {
+            positions.iter().filter_map(|p| p[key].as_f64()).sum()
+        };
+        let value = sum("value");
+        let cost = sum("cost");
+        let profit = value - cost;
+        json!({
+            "value": value,
+            "cost": cost,
+            "profit": profit,
+            "profitPct": if cost > 0.0 { profit / cost * 100.0 } else { 0.0 },
+            "count": positions.len(),
+            "positions": positions,
+        })
+    }
+
+    /// Portföy toplam değerini güncel fiyatlarla hesaplar.
+    pub async fn portfolio_value(&self, current_prices: &HashMap<String, f64>) -> f64 {
+        self.portfolio_summary(current_prices).await["value"].as_f64().unwrap_or(0.0)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::AppState;
 
     fn tmp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -166,6 +207,43 @@ mod tests {
         let cached = storage.load_cache("bist").await.unwrap();
         assert!(cached["at"].as_str().is_some());
         assert_eq!(cached["data"]["count"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn portfolio_uses_current_price_and_reports_profit() {
+        let dir = tmp_dir("portfolio");
+        let storage = Storage::new(dir.clone());
+        storage.update_portfolio_entry("thyao".into(), 100.0, 2.0, "2026-12-01".into()).await.unwrap();
+        storage.update_portfolio_entry("BTC".into(), 10.0, 3.0, "2026-12-01".into()).await.unwrap();
+        let prices = HashMap::from([("THYAO".to_string(), 150.0), ("BTC".to_string(), 12.0)]);
+
+        let summary = storage.portfolio_summary(&prices).await;
+        assert_eq!(summary["count"], 2);
+        assert_eq!(summary["value"], 336.0);
+        assert_eq!(summary["cost"], 230.0);
+        assert_eq!(summary["profit"], 106.0);
+        assert_eq!(storage.portfolio_value(&prices).await, 336.0);
+        let positions = summary["positions"].as_array().unwrap();
+        assert_eq!(positions[0]["code"], "BTC");
+        assert_eq!(positions[0]["profit"], 6.0);
+        assert_eq!(positions[1]["profitPct"], 50.0);
+
+        storage.remove_portfolio_entry("BTC".into()).await.unwrap();
+        assert_eq!(storage.portfolio_value(&prices).await, 300.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn portfolio_missing_price_falls_back_to_buy_price() {
+        let dir = tmp_dir("portfolio-fallback");
+        let storage = Storage::new(dir.clone());
+        storage.update_portfolio_entry("USD".into(), 40.0, 5.0, "2026-12-01".into()).await.unwrap();
+        let summary = storage.portfolio_summary(&HashMap::new()).await;
+        assert_eq!(summary["value"], 200.0);
+        assert_eq!(summary["cost"], 200.0);
+        assert_eq!(summary["profit"], 0.0);
+        assert_eq!(summary["positions"][0]["priced"], false);
         let _ = std::fs::remove_dir_all(dir);
     }
 

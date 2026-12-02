@@ -1,5 +1,6 @@
 use finans_core::{server, sources, state::AppState, storage::Storage};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use tauri::Manager;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -35,10 +36,48 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn portfolio_load(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let portfolio = tauri::async_runtime::block_on(state.storage.load_portfolio()).unwrap_or_default();
+    Ok(serde_json::to_value(portfolio).unwrap_or_default())
+}
+
+#[tauri::command]
+fn portfolio_add(state: tauri::State<'_, AppState>, code: String, buy_price: f64, quantity: f64, bought_at: String) -> Result<(), String> {
+    tauri::async_runtime::block_on(state.storage.update_portfolio_entry(code, buy_price, quantity, bought_at))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn portfolio_remove(state: tauri::State<'_, AppState>, code: String) -> Result<(), String> {
+    tauri::async_runtime::block_on(state.storage.remove_portfolio_entry(code))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn portfolio_summary(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let prices = state.current_prices().await;
+    Ok(state.storage.portfolio_summary(&prices).await)
+}
+
+#[tauri::command]
+async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: HashMap<String, f64>) -> Result<Value, String> {
+    let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&current_prices));
+    Ok(json!({ "value": value }))
+}
+
 pub fn run_app() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_update, install_update])
+        .invoke_handler(tauri::generate_handler![
+            check_update,
+            install_update,
+            portfolio_load,
+            portfolio_add,
+            portfolio_remove,
+            portfolio_summary,
+            portfolio_value
+        ])
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let state = AppState::new(Storage::new(data_dir));

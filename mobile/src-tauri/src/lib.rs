@@ -103,7 +103,7 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 
 #[tauri::command]
 fn portfolio_load(state: tauri::State<'_, AppState>) -> Result<Value, String> {
-    let portfolio = tauri::async_runtime::block_on(state.storage.load_portfolio()).ok_or_else(|| "No portfolio data".to_string())?;
+    let portfolio = tauri::async_runtime::block_on(state.storage.load_portfolio()).unwrap_or_default();
     Ok(serde_json::to_value(portfolio).unwrap_or_default())
 }
 
@@ -123,6 +123,13 @@ fn portfolio_remove(state: tauri::State<'_, AppState>, code: String) -> Result<(
 async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: HashMap<String, f64>) -> Result<Value, String> {
     let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&current_prices));
     Ok(json!({ "value": value }))
+}
+
+/// Güncel fiyatlarla portföy özeti (değer, maliyet, kâr/zarar ve pozisyonlar).
+#[tauri::command]
+async fn portfolio_summary(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let prices = state.current_prices().await;
+    Ok(state.storage.portfolio_summary(&prices).await)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -148,7 +155,8 @@ pub fn run() {
             portfolio_load,
             portfolio_add,
             portfolio_remove,
-            portfolio_value
+            portfolio_value,
+            portfolio_summary
         ])
         .run(tauri::generate_context!())
         .expect("mobil uygulama başlatılamadı");

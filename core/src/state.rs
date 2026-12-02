@@ -73,6 +73,56 @@ impl AppState {
         self.health.read().await.clone()
     }
 
+    /// Portföy değerlemesi için kaynaklardaki güncel TL fiyatlarını koda göre döner.
+    /// HAREM satış, TCMB alış, BIST son ve kripto TL fiyatı kullanılır.
+    pub async fn current_prices(&self) -> HashMap<String, f64> {
+        let num = |v: &Value| -> Option<f64> {
+            v.as_f64()
+                .or_else(|| v.as_str().and_then(|s| s.replace(',', ".").parse().ok()))
+                .filter(|n| n.is_finite() && *n > 0.0)
+        };
+        let mut out = HashMap::new();
+        for p in self.prices.read().await.iter() {
+            if let Some(code) = p["code"].as_str() {
+                if let Some(price) = num(&p["sell"]).or_else(|| num(&p["buy"])) {
+                    out.insert(code.trim().to_uppercase(), price);
+                }
+            }
+        }
+        let tcmb = self.tcmb.read().await;
+        for container in [tcmb.get("hourly").and_then(|h| h.get("items")), tcmb.get("today").and_then(|t| t.get("items"))] {
+            if let Some(items) = container.and_then(Value::as_object) {
+                for (code, item) in items {
+                    if let Some(price) = num(&item["buy"]) {
+                        out.insert(code.trim().to_uppercase(), price);
+                    }
+                }
+            }
+        }
+        drop(tcmb);
+        {
+            let bist = self.bist.read().await;
+            if let Some(items) = bist["items"].as_array() {
+                for item in items {
+                    if let (Some(code), Some(price)) = (item["code"].as_str(), num(&item["price"])) {
+                        out.insert(code.trim().to_uppercase(), price);
+                    }
+                }
+            }
+        }
+        {
+            let kripto = self.kripto.read().await;
+            if let Some(items) = kripto["items"].as_array() {
+                for item in items {
+                    if let (Some(code), Some(price)) = (item["code"].as_str(), num(&item["tl"])) {
+                        out.insert(code.trim().to_uppercase(), price);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Açılışta diskdeki son veriyi yükler; ağ verisi gelene kadar ekran boş kalmaz.
     pub async fn restore_cache(&self) {
         let now = chrono::Utc::now().to_rfc3339();
@@ -239,5 +289,37 @@ impl LocaleCompare for str {
         let a = key(self);
         let b = key(other);
         a.cmp(&b).then_with(|| self.cmp(other))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn storage() -> Storage {
+        let dir = std::env::temp_dir().join(format!(
+            "finans-state-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        Storage::new(dir)
+    }
+
+    #[tokio::test]
+    async fn current_prices_merges_all_sources_in_tl() {
+        let st = storage();
+        let state = AppState::new(st.clone());
+        state.apply_prices(vec![json!({"code": "ALTIN", "buy": 100, "sell": 110})]).await;
+        state.set_tcmb(json!({"hourly": {"items": {"USD": {"buy": 41.2}}}})).await;
+        state.set_bist(json!({"items": [{"code": "THYAO", "price": 280}]})).await;
+        state.set_kripto(json!({"items": [{"code": "BTC", "tl": 4000000}]})).await;
+        let prices = state.current_prices().await;
+        assert_eq!(prices["ALTIN"], 110.0);
+        assert_eq!(prices["USD"], 41.2);
+        assert_eq!(prices["THYAO"], 280.0);
+        assert_eq!(prices["BTC"], 4_000_000.0);
+        let _ = std::fs::remove_dir_all(st.path.parent().unwrap());
     }
 }

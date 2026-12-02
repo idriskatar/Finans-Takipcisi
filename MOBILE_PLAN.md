@@ -125,6 +125,12 @@ olarak ekleyip workflow'da env olarak vermeniz gerekir.
   (`--safe-top` / `--safe-bottom`; env 0 döndürürse Android için 28px yedek).
 - **Veri yedeği:** Ayarlar → Veri yedeği bölümünden favori/ayar JSON'u dışa/içe aktarılır.
 
+## Tamamlanan iyileştirmeler (1.9.0)
+
+- **Portföy sekmesi**: Kod / alış fiyatı / adet / alış tarihi ile pozisyon ekleme-güncelleme ve silme; değer, maliyet ve kâr/zarar özeti.
+- **Değerleme**: HAREM satış, TCMB alış, BIST son ve kripto TL fiyatları `current_prices()` ile birleştirilir; fiyat yoksa alış fiyatına düşülür ve `≈` ile gösterilir.
+- **Grafik**: `history` invoke komutuyla 7 günlük geçmişten portföy değer grafiği (canvas, harici kütüphane yok).
+
 ## Sonraki iyileştirmeler (mobil)
 
 1. Arka plan veri yenileme: Android `WorkManager` / iOS Background Fetch.

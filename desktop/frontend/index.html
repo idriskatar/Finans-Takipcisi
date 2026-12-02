@@ -7,11 +7,7 @@
 <script>
 try{var t=localStorage.getItem('finance.theme')||'system';if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch{}
 
-// Chart.js for portfolio graphs
-const CHART_CTX = '2d';
 </script>
-<!-- Chart.js -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js" integrity="sha256-s3z9jFVE8rJzV4R8+AQO5e1J4HgA60Pvw9UeVQR7GcU=" crossorigin="anonymous"></script>
 <style>
 :root{
   color-scheme: light dark;
@@ -105,6 +101,14 @@ button.star[aria-pressed=true]{color:var(--brass)}
 td.fav-src{font-size:12px;color:var(--mute)}
 #favTable td.name{max-width:320px}
 #favTable td.name small{overflow:hidden;text-overflow:ellipsis}
+/* portföy */
+.port-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.port-form input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px}
+.port-form input.w-code{width:100px}
+.port-form input.w-num{width:105px}
+.port-tbl{margin-top:12px}
+.port-tbl td.name{font-weight:600}
+#portfolioChartCanvas{width:100%;height:150px;display:block;margin-top:12px;border:1px solid var(--box-line);border-radius:8px;background:var(--box)}
 /* ayarlar / hakkında */
 .settings{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .setrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--box);border:1px solid var(--box-line);border-radius:9px;padding:12px 14px}
@@ -451,11 +455,32 @@ th.sortable .ar{font-size:9px;margin-left:3px;color:var(--brass)}
       <h2 id="portfolioTitle">Portföy</h2>
       <span class="meta" id="portfolioMeta">Değer yükleniyor…</span>
     </div>
-    <canvas id="portfolioChartCanvas" height="150" aria-label="Portföy değeri grafiği"></canvas>
     <div class="subhead" style="margin-top:10px">
       <span id="portfolioValue" class="kpi"><b>Değer:</b> – ₺</span>
-      <span id="portfolioChange" class="kpi" style="margin-left:12px;"><b>Değişim:</b> –</span>
+      <span id="portfolioCost" class="kpi"><b>Maliyet:</b> – ₺</span>
+      <span id="portfolioChange" class="kpi"><b>Kâr/Zarar:</b> –</span>
     </div>
+    <canvas id="portfolioChartCanvas" height="150" aria-label="Portföy değeri grafiği (7 gün)"></canvas>
+    <div class="port-form">
+      <input class="w-code" id="portCode" placeholder="Kod (THYAO, BTC, USD)" aria-label="Portföy kodu">
+      <input class="w-num" id="portBuy" type="number" min="0" step="any" placeholder="Alış fiyatı" aria-label="Alış fiyatı">
+      <input class="w-num" id="portQty" type="number" min="0" step="any" placeholder="Adet" aria-label="Adet">
+      <input class="w-date" id="portDate" type="date" aria-label="Alış tarihi">
+      <button class="ghost" id="portAdd" type="button">Ekle / güncelle</button>
+    </div>
+    <div class="tbl port-tbl">
+      <table id="portfolioTable">
+        <caption class="sr-only">Portföy pozisyonları</caption>
+        <thead><tr>
+          <th scope="col">Kod</th><th scope="col">Adet</th><th scope="col">Alış</th>
+          <th scope="col">Güncel</th><th scope="col">Değer</th><th scope="col">Kâr/Zarar</th>
+          <th scope="col" aria-label="Sil"></th>
+        </tr></thead>
+        <tbody id="portfolioRows"></tbody>
+      </table>
+      <div class="empty" id="portfolioEmpty">Henüz pozisyon yok. Yukarıdan kod, alış fiyatı ve adet girin.</div>
+    </div>
+    <p class="note">Güncel fiyat; BIST son, kripto TL, HAREM satış ve TCMB alış kurlarından alınır. Fiyat bulunamayan kodlar alış fiyatıyla gösterilir (gri).</p>
   </section>
 
   <section class="pcard" id="panel-ayarlar" role="tabpanel" aria-labelledby="tab-ayarlar" hidden>
@@ -510,7 +535,7 @@ th.sortable .ar{font-size:9px;margin-left:3px;color:var(--brass)}
   <section class="pcard" id="panel-hakkinda" role="tabpanel" aria-labelledby="tab-hakkinda" hidden>
     <div class="pcard-head">
       <h2 id="hakkindaTitle">Hakkında</h2>
-      <span class="meta">Sürüm 1.8.0</span>
+      <span class="meta">Sürüm 1.9.0</span>
     </div>
     <div class="about">
       <div class="brand">FİNANS TAKİPÇİSİ</div>
@@ -964,15 +989,7 @@ function showPanel(key) {
     p.hidden = !on;
   }
   try { localStorage.setItem("finance.panel", key); } catch {}
-  // Portfolio panelini göster
-  if (key === "portfolio") {
-    // Portföy değerini localStorage'dan veya varsayılan değerle göster
-    const saved = localStorage.getItem("finance.portfolioValue");
-    const value = saved ? parseFloat(saved) : 0;
-    const fmtV = fmtTcmb(value);
-    $("portfolioValue").innerHTML = `<b>Değer:</b> ${fmtV} ₺`;
-    $("portfolioMeta").textContent = "Portföy değerleri kaydediliyor...";
-  }
+  if (key === "portfolio") loadPortfolio();
 }
 
 for (const [key, label] of PANELS) {
@@ -985,7 +1002,7 @@ for (const [key, label] of PANELS) {
     // Sekme açıldığında veri hâlâ yoksa hemen yeniden dene (Yenile'ye basmaya gerek yok).
     if (key === "tcmb" && !tcmbHasData()) loadTcmb();
     if (key === "bist" && !bistHasData()) loadBist();
-    if (key === "portfolio") initPortfolioChart();
+    if (key === "portfolio") loadPortfolio();
     if (key === "ayarlar") checkForUpdate(false);
   };
   mainTabs.append(b);
@@ -999,6 +1016,7 @@ mainTabs.addEventListener("keydown", e => {
   showPanel(next);
   if (next === "tcmb" && !tcmbHasData()) loadTcmb();
   if (next === "bist" && !bistHasData()) loadBist();
+  if (next === "portfolio") loadPortfolio();
   $("tab-" + next).focus();
   e.preventDefault();
 });
@@ -1045,13 +1063,188 @@ $("setTcmb").onchange = () => saveSettings(currentSettings());
 $("setSpread").onchange = () => saveSettings(currentSettings());
 $("setReset").onclick = () => saveSettings({ ...DEFAULT_SETTINGS });
 
-// Portfolio chart'i iptal et, basit değer gösterimi için
-const portfolioChart = null;
-function initPortfolioChart() { /* Chart.js entegrasyonu ileride eklenecek */ }
-function updatePortfolioChart(value) {
-  const fmtV = fmtTcmb(value);
-  $("portfolioValue").innerHTML = `<b>Değer:</b> ${fmtV} ₺`;
+// ---------- Portföy (core/storage + /portfolio uç noktası) ----------
+let portfolioData = { value: 0, cost: 0, profit: 0, profitPct: 0, count: 0, positions: [] };
+let chartSeq = 0;
+const PORT_SOURCES = ["bist", "kripto", "harem", "tcmb"];
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+function renderPortfolio(d) {
+  portfolioData = d ?? portfolioData;
+  const val = portfolioData.value || 0, cost = portfolioData.cost || 0, profit = portfolioData.profit || 0;
+  const sign = v => (v > 0 ? "+" : "") + v;
+  $("portfolioValue").innerHTML = `<b>Değer:</b> ${fmt(val)} ₺`;
+  $("portfolioCost").innerHTML = `<b>Maliyet:</b> ${fmt(cost)} ₺`;
+  $("portfolioChange").innerHTML = `<b>Kâr/Zarar:</b> <span class="${profit >= 0 ? "up" : "down"}">${sign(fmt(profit))} ₺ (${sign(fmtTcmb(portfolioData.profitPct || 0))}%)</span>`;
+  $("portfolioMeta").textContent = `${portfolioData.count || 0} pozisyon · güncel fiyatlarla`;
+  const rows = $("portfolioRows");
+  rows.textContent = "";
+  const positions = portfolioData.positions || [];
+  $("portfolioEmpty").hidden = positions.length > 0;
+  for (const p of positions) {
+    const tr = document.createElement("tr");
+    cell(tr, p.code, "name");
+    cell(tr, fmt(p.quantity));
+    cell(tr, fmt(p.buyPrice) + " ₺");
+    cell(tr, fmt(p.price) + " ₺" + (p.priced ? "" : " ≈"), p.priced ? "" : "stale");
+    cell(tr, fmt(p.value) + " ₺");
+    cell(tr, sign(fmt(p.profit)) + " ₺ (" + sign(fmtTcmb(p.profitPct)) + "%)", p.profit >= 0 ? "up" : "down");
+    const td = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "ghost"; btn.textContent = "×";
+    btn.title = p.code + " pozisyonunu sil";
+    btn.onclick = () => removePortfolio(p.code);
+    td.append(btn); tr.append(td); rows.append(tr);
+  }
 }
+
+async function loadPortfolio() {
+  try {
+    const r = await fetch(API + "/portfolio", { cache: "no-store" });
+    if (!r.ok) throw new Error("portfolio okunamadı");
+    renderPortfolio(await r.json());
+    renderPortfolioChart();
+  } catch {
+    $("portfolioMeta").textContent = "Portföy yüklenemedi";
+  }
+}
+
+async function addPortfolio() {
+  const code = $("portCode").value.trim().toUpperCase();
+  const buyPrice = Number($("portBuy").value), quantity = Number($("portQty").value);
+  const boughtAt = $("portDate").value || todayISO();
+  if (!code || !Number.isFinite(buyPrice) || buyPrice <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
+    toast("Kod, geçerli alış fiyatı ve adet girin."); return;
+  }
+  try {
+    const r = await fetch(API + "/portfolio", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, buyPrice, quantity, boughtAt }),
+    });
+    if (!r.ok) throw new Error((await r.json()).error || "Kaydedilemedi");
+    $("portCode").value = ""; $("portBuy").value = ""; $("portQty").value = "";
+    toast(code + " portföye eklendi.");
+    loadPortfolio();
+  } catch (e) {
+    toast("Portföy kaydedilemedi: " + (e.message || e));
+  }
+}
+
+async function removePortfolio(code) {
+  try {
+    const r = await fetch(API + "/portfolio/" + encodeURIComponent(code), { method: "DELETE" });
+    if (!r.ok) throw new Error("Silme başarısız");
+    toast(code + " portföyden çıkarıldı.");
+    loadPortfolio();
+  } catch {
+    toast("Pozisyon silinemedi.");
+  }
+}
+
+function historyPrices(record, source) {
+  const map = new Map();
+  const put = (code, price) => {
+    const p = Number(price);
+    if (code && Number.isFinite(p) && p > 0) map.set(String(code).toUpperCase(), p);
+  };
+  if (!record || !Array.isArray(record.items)) return map;
+  if (source === "tcmb") {
+    for (const [code, v] of Object.entries(record.items)) put(code, v.buy);
+  } else {
+    for (const item of record.items) put(item.code, source === "kripto" ? item.tl : (item.sell ?? item.price));
+  }
+  return map;
+}
+
+function portfolioSeries(positions, lists) {
+  const byTime = new Map();
+  lists.forEach((data, i) => {
+    for (const rec of (data?.items || [])) {
+      if (!rec.at) continue;
+      const key = rec.at.slice(0, 16);
+      if (!byTime.has(key)) byTime.set(key, new Map());
+      const bucket = byTime.get(key);
+      for (const [code, price] of historyPrices(rec, PORT_SOURCES[i])) bucket.set(code, price);
+    }
+  });
+  const points = [...byTime.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([at, prices]) => {
+    let total = 0, hits = 0;
+    for (const p of positions) {
+      const price = prices.get(String(p.code).toUpperCase());
+      if (price != null) { total += price * p.quantity; hits++; }
+    }
+    return hits ? { at, value: total } : null;
+  }).filter(Boolean);
+  if (positions.length && portfolioData.value > 0) {
+    points.push({ at: new Date().toISOString().slice(0, 16), value: portfolioData.value });
+  }
+  return points;
+}
+
+function drawPortfolioChart(points) {
+  const cv = $("portfolioChartCanvas");
+  if (!cv) return;
+  const w = cv.clientWidth || 600, h = 150, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const grid = css.getPropertyValue("--line").trim() || "#dde1e6";
+  const ink = css.getPropertyValue("--ink").trim() || "#1a1f27";
+  const brass = css.getPropertyValue("--brass").trim() || "#8a6210";
+  ctx.strokeStyle = grid; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = h * i / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  if (points.length < 2) {
+    ctx.fillStyle = ink; ctx.font = "12px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("Grafik için geçmiş fiyat birikiyor (5 dk aralıklarla)", w / 2, h / 2);
+    return;
+  }
+  const vals = points.map(p => p.value);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = max - min || Math.max(1, Math.abs(max) * 0.01);
+  const x = i => 8 + (i / (points.length - 1)) * (w - 16);
+  const y = v => h - 18 - ((v - min) / span) * (h - 36);
+  ctx.beginPath();
+  ctx.moveTo(x(0), h - 16);
+  points.forEach((p, i) => ctx.lineTo(x(i), y(p.value)));
+  ctx.lineTo(x(points.length - 1), h - 16);
+  ctx.closePath();
+  ctx.globalAlpha = 0.12; ctx.fillStyle = brass; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p.value)) : ctx.moveTo(x(i), y(p.value))));
+  ctx.strokeStyle = brass; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
+  const last = points[points.length - 1];
+  ctx.beginPath(); ctx.arc(x(points.length - 1), y(last.value), 3, 0, Math.PI * 2);
+  ctx.fillStyle = brass; ctx.fill();
+  ctx.fillStyle = ink; ctx.font = "11px system-ui"; ctx.textAlign = "left";
+  ctx.fillText(points[0].at.slice(11, 16), 8, h - 4);
+  ctx.textAlign = "right";
+  ctx.fillText(last.at.slice(11, 16), w - 8, h - 4);
+}
+
+async function renderPortfolioChart() {
+  const seq = ++chartSeq;
+  try {
+    const lists = await Promise.all(PORT_SOURCES.map(src =>
+      fetch(API + `/history?source=${src}&range=7d`, { cache: "no-store" })
+        .then(r => r.ok ? r.json() : { items: [] })
+        .catch(() => ({ items: [] }))
+    ));
+    if (seq !== chartSeq) return;
+    drawPortfolioChart(portfolioSeries(portfolioData.positions || [], lists));
+  } catch {
+    drawPortfolioChart([]);
+  }
+}
+
+$("portDate").value = todayISO();
+$("portAdd").onclick = addPortfolio;
+window.addEventListener("resize", () => { if (panel === "portfolio") renderPortfolioChart(); });
+setInterval(() => { if (panel === "portfolio" && !document.hidden) loadPortfolio(); }, 60_000);
 {
   let s = { ...DEFAULT_SETTINGS };
   try { s = { ...s, ...(JSON.parse(localStorage.getItem("finance.settings") ?? "{}") ?? {}) }; } catch {}
