@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio::fs;
+use crate::state::AppState;
 
 /// Ayarlar ve favoriler uygulamanın veri klasöründe tutulur.
 /// WebView origin'i (rastgele port) değişse de veriler korunur.
