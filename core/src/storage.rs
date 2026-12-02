@@ -116,7 +116,7 @@ impl Storage {
         let mut total = 0.0;
         for (code, entry) in &portfolio {
             if let Some(price) = entry.get("buy_price").and_then(|p| p.as_f64()) {
-                if let Some(curr) = current_prices.get(code) {
+                if let Some(_curr) = current_prices.get(code) {
                     total += price * entry.get("quantity").and_then(|q| q.as_f64()).unwrap_or(0.0);
                 }
             }
