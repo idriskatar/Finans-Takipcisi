@@ -9,6 +9,23 @@
 <style>
 :root{color-scheme:light dark;--bg:#eef0f2;--panel:#fff;--ink:#1a1f27;--mute:#6b7380;--line:#dde1e6;--brass:#8a6210;--up:#157a66;--down:#b83a32;--warn:#a35a00;--box:#f4f6f8;--boxline:#e3e7ec}
 :root[data-theme=dark]{--bg:#12161c;--panel:#1a2029;--ink:#e8ebef;--mute:#8d96a3;--line:#2b333f;--brass:#d9a840;--up:#43c4a8;--down:#ef7a70;--warn:#e0a24a;--box:#222a35;--boxline:#333d4a}
+
+/* Pull-to-refresh styles */
+.pull-refresh{position:relative;top:0;left:0;width:100%;padding:12px 14px;background:var(--panel);border-bottom:1px solid var(--line);text-align:center;color:var(--mute);font-size:13px;transform:translateY(0);transition:transform .2s ease}
+.pull-refresh.pull-loading{transform:translateY(-60px)}
+.pull-refresh .pull-icon{display:inline-block;margin-right:6px;transition:transform .2s ease}
+.pull-refresh.pull-loading .pull-icon{transform:rotate(180deg)}
+.pull-refresh .pull-text{transition:opacity .2s ease}
+.pull-refresh.pull-loading .pull-text{opacity:0}
+
+/* Skeleton loading shimmer */
+.skeleton{background:var(--box);border-radius:10px;background:linear-gradient(90deg,var(--boxline),var(--box),var(--boxline));background-size:200% 100%;animation:shimmer 1.5s infinite}
+@keyframes shimmer{0%{background-position:200% 0%;}100%{background-position:-200% 0%;}}
+.skeleton-text{height:12px;margin:4px 0;border-radius:4px}
+.skeleton-row{height:18px;margin:3px 0;border-radius:4px}
+.skeleton-wide{width:70%}
+.skeleton-medium{width:50%}
+.skeleton-small{width:30%}
 *{box-sizing:border-box}
 /* display atayan sınıflar hidden niteliğini geçersiz kılmasın (güncelleme şeridi, toast). */
 [hidden]{display:none!important}
@@ -66,6 +83,11 @@ a{color:var(--brass)}
 </style>
 </head>
 <body>
+<!-- Pull-to-refresh indicator -->
+<div class="pull-refresh" id="pullRefresh" hidden>
+  <span class="pull-text">Aşağı çekilerek yenile</span>
+  <span class="pull-icon">↑</span>
+</div>
 <div class="toast" id="toast" hidden></div>
 <header><h1>Finans Takipçisi</h1><span class="st" id="status">bağlanıyor…</span></header>
 <div class="update" id="updateBox" hidden>
@@ -154,6 +176,42 @@ a{color:var(--brass)}
   document.documentElement.style.setProperty("--safe-bottom",bottom>0?bottom+"px":"0px");
 })();
 
+let pullStartY=0,isPulling=false,openDetailCode=null;
+
+/* Pull-to-refresh gesture handler */
+document.addEventListener("touchstart",(e)=>{
+  if(view!=="fav")return; // sadece Fav sekmesinde aktif
+  const touch=e.touches[0];
+  pullStartY=touch.clientY;
+  isPulling=false;
+},{passive:false});
+
+document.addEventListener("touchmove",(e)=>{
+  if(view!=="fav")return;
+  if(isPulling)return;
+  const touch=e.touches[0];
+  const diff=touch.clientY-pullStartY;
+  if(diff>30){ // minimum 30px çekilince başlamak
+    isPulling=true;
+    $("pullRefresh").hidden=false;
+    $("pullRefresh").classList.add("pull-loading");
+  }
+},{passive:false});
+
+document.addEventListener("touchend",()=>{
+  if(view!=="fav")return;
+  if(isPulling){
+    // Refresh yap
+    refresh();
+    // Reset after short delay
+    setTimeout(()=>{
+      $("pullRefresh").hidden=true;
+      $("pullRefresh").classList.remove("pull-loading");
+    },1000);
+  }
+  isPulling=false;
+});
+
 const invoke=window.__TAURI__?.core?.invoke??window.__TAURI__?.invoke;
 const $=id=>document.getElementById(id);
 const DEFAULT={theme:"system",refresh:5,spread:5};
@@ -184,9 +242,11 @@ function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTim
 function persist(){invoke("save_user_data",{body:ud}).catch(()=>{})}
 function isFav(id){return ud.favorites.some(f=>f.id===id)}
 function toggleFav(id,source,code,name){const i=ud.favorites.findIndex(f=>f.id===id);if(i>=0)ud.favorites.splice(i,1);else ud.favorites.push({id,source,code,name});persist();render()}
-function favStar(id,source,code,name){const b=text("button","star",isFav(id)?"★":"☆");b.title=isFav(id)?"Favorilerden çıkar":"Favorilere ekle";b.setAttribute("aria-pressed",String(isFav(id)));b.onclick=()=>toggleFav(id,source,code,name);return b}
+function favStar(id,source,code,name){const delBtn=text("button","mini","×");delBtn.title="Favori çıkar";delBtn.onclick=()=>{const i=ud.favorites.findIndex(f=>f.id===id);if(i>=0){ud.favorites.splice(i,1);persist();render();toast("Favoriden çıkarıldı.")} return false;};const star=text("button","star",isFav(id)?"★":"☆");star.title=isFav(id)?"Favorilerden çıkar":"Favorilere ekle";star.setAttribute("aria-pressed",String(isFav(id)));star.onclick=()=>toggleFav(id,source,code,name);return star}
+// favori satırdan çıkar butonu (×)
+function favDelBtn(id,source,code,name){const b=text("button","mini","×");b.title="Favori çıkar";b.onclick=()=>{const i=ud.favorites.findIndex(f=>f.id===id);if(i>=0){ud.favorites.splice(i,1);persist();render();toast("Favoriden çıkarıldı.")} return false;};return b}
 function card(title,code,rows,sub,star){const d=text("div","card");const top=text("div","top");const nm=text("div","nm",title);if(code){const c=text("span","cd",code);nm.append(c)}top.append(nm);if(star)top.append(star);d.append(top);const r=text("div","row");for(const x of rows){const s=text("span",x.cls??"",x.text);r.append(s)}d.append(r);if(sub){for(const s of sub)d.append(s)}return d}
-function details(pairs){if(!pairs.length)return null;const d=document.createElement("details");d.append(text("summary",null,"detaylar"));const g=text("div","kv");for(const [k,v] of pairs){g.append(text("span",null,k),text("span",null,v))}d.append(g);return d}
+function details(pairs,code){if(!pairs.length)return null;const d=document.createElement("details");d.setAttribute("data-code",code||"");d.append(text("summary",null,"detaylar"));const g=text("div","kv");for(const [k,v] of pairs){g.append(text("span",null,k),text("span",null,v))}d.append(g);return d}
 function empty(box,msg){box.textContent="";box.append(text("div","empty",msg))}
 function suspect(s,spread){return s!=null&&(s<0||s>spread)}
 function timeText(iso){if(!iso)return "–";const d=new Date(iso);return isNaN(d)? "–" : d.toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}
@@ -196,11 +256,11 @@ function checkAlarm(f,current){const a=f.alarm;if(!a||current==null||!Number.isF
 function alarmControl(f,current){const row=text("div","alarmrow");const dir=document.createElement("select");for(const [v,l] of [["above","↑ üstü"],["below","↓ altı"]]){const o=text("option",null,l);o.value=v;if((f.alarm?.dir??"above")===v)o.selected=true;dir.append(o)}const inp=document.createElement("input");inp.type="number";inp.step="any";inp.placeholder="eşik fiyat";inp.value=f.alarm?.price??"";const btn=text("button","mini",f.alarm?"✓":"+");btn.onclick=()=>{const p=Number(inp.value);if(!f.alarm&&(!Number.isFinite(p)||p<=0)){toast("Geçerli bir eşik girin.");return}f.alarm=f.alarm?undefined:{dir:dir.value,price:p,active:true};persist();render();toast(f.alarm?"Alarm kuruldu.":"Alarm kaldırıldı.")};row.append(dir,inp,btn);return row}
 function favValue(f){let x=null;if(f.source==="harem")x=(snap.prices||[]).find(p=>p.code===f.code);else if(f.source==="bist")x=(snap.bist?.items||[]).find(p=>p.code===f.code);else if(f.source==="tcmbToday")x=snap.tcmb?.today?.items?.[f.code];else if(f.source==="tcmbHourly")x=snap.tcmb?.hourly?.items?.[f.code];else if(f.source==="kripto")x=(snap.kripto?.items||[]).find(p=>p.code===f.code);if(!x)return{x:null,value:"–",current:null,pct:null,time:"–"};let value,current,p=null,t="–";if(f.source==="harem"){current=x.sell??x.buy;value=n2(x.buy)+" / "+n2(x.sell);p=x.spreadPct;t=timeText(x.updatedAt)}else if(f.source==="bist"){current=x.price;value=n2(x.price);p=x.changePct;t=timeText(x.time)}else if(f.source==="kripto"){current=x.usd;value="$"+coin(x.usd)+(x.tl!=null?" · "+coin(x.tl)+" ₺"+(x.estimated?" ≈":""):"");p=x.usdPct;t=timeText(x.time)}else{current=x.buy;value=n2(x.buy,4)+(x.unit>1?" / "+x.unit+" birim":"");t="–"}return{x,value,current,pct:p,time:t}}
 
-function renderFav(){const box=$("favList");box.textContent="";if(!ud.favorites.length){empty(box,"Henüz favori yok. Listelerdeki yıldıza dokunun.");return}const list=[...ud.favorites].sort((a,b)=>FAV_ORDER.indexOf(a.source)-FAV_ORDER.indexOf(b.source)||(a.name||a.code).localeCompare(b.name||b.code,"tr"));for(const f of list){const {value,current,pct:p,time}=favValue(f);checkAlarm(f,current);const c=card(f.name||f.code,SRC[f.source]??f.source,[{text:value},{text:pct(p),cls:cls(p)}],[text("div","sub","Güncelleme: "+time),alarmControl(f,current)],favStar(f.id,f.source,f.code,f.name||f.code));box.append(c)}}
+function renderFav(){const box=$("favList");box.textContent="";if(!ud.favorites.length){empty(box,"Henüz favori yok. Listelerdeki yıldıza dokunun.");return}const list=[...ud.favorites].sort((a,b)=>FAV_ORDER.indexOf(a.source)-FAV_ORDER.indexOf(b.source)||(a.name||a.code).localeCompare(b.name||b.code,"tr"));for(const f of list){const {value,current,pct:p,time}=favValue(f);checkAlarm(f,current);const rows=[{text:value},{text:pct(p),cls:cls(p)}];const c=card(f.name||f.code,SRC[f.source]??f.source,rows,[text("div","sub","Güncelleme: "+time),alarmControl(f,current),favDelBtn(f.id,f.source,f.code,f.name||f.code)],favStar(f.id,f.source,f.code,f.name||f.code));box.append(c)}}
 
-function renderHarem(){const box=$("haremList");box.textContent="";const spread=ud.settings.spread??5;let list=(snap.prices||[]).filter(p=>(group==="all"||p.group===group)&&(!hq||fold(p.code).includes(hq)||fold(p.name).includes(hq))&&!(hideSus&&suspect(p.spreadPct,spread)));let last=null;for(const p of list){if(group==="all"&&p.group!==last){last=p.group;box.append(text("div","section",({altin:"Altın",sarrafiye:"Sarrafiye",doviz:"Döviz",parite:"Parite",maden:"Maden",diger:"Diğer"})[p.group]??p.group))}const rows=[{text:n2(p.buy)+" ₺"},{text:n2(p.sell)+" ₺"}];const sub=[{suspect:suspect(p.spreadPct,spread),text:p.spreadPct<0?"Ters spread":suspect(p.spreadPct,spread)?"Geniş spread":null}];const d=details([["Spread",pct(p.spreadPct)],["Düşük / yüksek",n2(p.low)+" / "+n2(p.high)],["Önceki kapanış",n2(p.prevClose)]]);const c=card(p.name,p.code,rows,sub,favStar("harem:"+p.code,"harem",p.code,p.name));if(d)c.append(d);box.append(c)}if(!box.children.length)empty(box,"Kayıt yok.")}
+function renderHarem(){const box=$("haremList");box.textContent="";const spread=ud.settings.spread??5;let list=(snap.prices||[]).filter(p=>(group==="all"||p.group===group)&&(!hq||fold(p.code).includes(hq)||fold(p.name).includes(hq))&&!(hideSus&&suspect(p.spreadPct,spread)));let last=null;if(list.length===0){box.append(text("div","empty",group==="all"?"Kayıt yok.":({altin:"Altın",sarrafiye:"Sarrafiye",doviz:"Döviz",parite:"Parite",maden:"Maden",diger:"Diğer"}[group]??group)));return}for(const p of list){if(group==="all"&&p.group!==last){last=p.group;box.append(text("div","section",({altin:"Altın",sarrafiye:"Sarrafiye",doviz:"Döviz",parite:"Parite",maden:"Maden",diger:"Diğer"})[p.group]??p.group))}const rows=[{text:n2(p.buy)+" ₺"},{text:n2(p.sell)+" ₺"}];const sub=[{suspect:suspect(p.spreadPct,spread),text:p.spreadPct<0?"Ters spread":suspect(p.spreadPct,spread)?"Geniş spread":null}];const d=details([["Spread",pct(p.spreadPct)],["Düşük / yüksek",n2(p.low)+" / "+n2(p.high)],["Önceki kapanış",n2(p.prevClose)]],p.code);const c=card(p.name,p.code,rows,sub,favStar("harem:"+p.code,"harem",p.code,p.name));if(d)c.append(d);box.append(c)}if(!box.children.length)empty(box,"Kayıt yok.")}
 
-function renderBist(){const box=$("bistList");box.textContent="";const idx=snap.bist?.indexQuote;const ib=$("bistIndex");ib.textContent="";if(idx){const c=card("BIST 100 · XU100",null,[{text:n2(idx.price)},{text:pct(idx.changePct),cls:cls(idx.changePct)}],[text("div","sub",(snap.bist?.date??"")+(snap.bist?.marketOpen===false?" · piyasa kapalı":""))]);ib.append(c)}let list=(snap.bist?.items??[]).filter(x=>!bq||fold(x.code).includes(bq)||fold(x.name).includes(bq)||fold(x.longName).includes(bq));if(bSort){const key=bSort;list=[...list].sort((a,b)=>{const av=a[key],bv=b[key];const an=Number(av),bn=Number(bv);let r=0;if(isFinite(an)&&isFinite(bn))r=an-bn;else r=String(av??"").localeCompare(String(bv??""),"tr");return r*bDir})}for(const x of list){const d=details([["En yük.",n2(x.high)],["En düş.",n2(x.low)],["Hacim",(x.value==null?"–":"₺"+n2(x.value))+(x.volume!=null?" (~"+n2(x.volume,0)+" adet)":"")],["Saat",timeText(x.time)]]);const c=card(x.name,x.code,[{text:n2(x.price)},{text:pct(x.changePct),cls:cls(x.changePct)}],[],favStar("bist:"+x.code,"bist",x.code,x.name));if(d)c.append(d);box.append(c)}if(!box.children.length)empty(box,"BIST verisi bekleniyor…")}
+function renderBist(){const box=$("bistList");box.textContent="";const idx=snap.bist?.indexQuote;const ib=$("bistIndex");ib.textContent="";if(idx){const c=card("BIST 100 · XU100",null,[{text:n2(idx.price)},{text:pct(idx.changePct),cls:cls(idx.changePct)}],[text("div","sub",(snap.bist?.date??"")+(snap.bist?.marketOpen===false?" · piyasa kapalı":""))]);ib.append(c)}let list=(snap.bist?.items??[]).filter(x=>!bq||fold(x.code).includes(bq)||fold(x.name).includes(bq)||fold(x.longName).includes(bq));if(bSort){const key=bSort;list=[...list].sort((a,b)=>{const av=a[key],bv=b[key];const an=Number(av),bn=Number(bv);let r=0;if(isFinite(an)&&isFinite(bn))r=an-bn;else r=String(av??"").localeCompare(String(bv??""),"tr");return r*bDir})}for(const x of list){const d=details([["En yük.",n2(x.high)],["En düş.",n2(x.low)],["Hacim",(x.value==null?"–":"₺"+n2(x.value))+(x.volume!=null?" (~"+n2(x.volume,0)+" adet)":"")],["Saat",timeText(x.time)]],x.code);const c=card(x.name,x.code,[{text:n2(x.price)},{text:pct(x.changePct),cls:cls(x.changePct)}],[],favStar("bist:"+x.code,"bist",x.code,x.name));if(d)c.append(d);box.append(c)}if(!box.children.length)empty(box,"BIST verisi bekleniyor…")}
 
 function renderTcmb(){const box=$("tcmbList");box.textContent="";const t=snap.tcmb??{};const match=x=>!tq||fold(x.code).includes(tq)||fold(x.name).includes(tq);const hourly=Object.values(t.hourly?.items??{}).filter(match);const today=Object.values(t.today?.items??{}).filter(match);const first=["USD","EUR","CHF","GBP"];const rank=c=>{const i=first.indexOf(c);return i===-1?99:i};const sortRows=rows=>[...rows].sort((a,b)=>rank(a.code)-rank(b.code)||a.code.localeCompare(b.code,"tr"));if(hourly.length){box.append(text("div","section","Saat başı kur ve altın · "+(t.hourly?.time??"")));for(const x of sortRows(hourly)){const d=details([["Birim",String(x.unit??1)],["Kaynak","TCMB saat başı (yalnız alış)"]]);const c=card(x.name,x.code,[{text:n2(x.buy,4)+" ₺"}],[],favStar("tcmbHourly:"+x.code,"tcmbHourly",x.code,x.name));if(d)c.append(d);box.append(c)}}if(today.length){box.append(text("div","section","Gösterge kurları · "+(t.today?.date??"")+(t.today?.bulten?" · bülten "+t.today.bulten:"")));for(const x of sortRows(today)){const d=details([["Birim",String(x.unit??1)],["Döviz satış",n2(x.sell,4)],["Nakit alış",n2(x.cashBuy,4)],["Nakit satış",n2(x.cashSell,4)]]);const c=card(x.name,x.code,[{text:n2(x.buy,4)+" ₺"}],[],favStar("tcmbToday:"+x.code,"tcmbToday",x.code,x.name));if(d)c.append(d);box.append(c)}}if(!box.children.length)empty(box,"TCMB verisi bekleniyor…")}
 
@@ -210,8 +270,8 @@ function renderKripto(){const box=$("kriptoList");box.textContent="";renderKCard
 
 function renderSourceHealth(){const box=$("sourceList");box.textContent="";const HEALTH={harem:"Harem Altın",tcmb:"TCMB",bist:"BIST 100",kripto:"Kripto"};const estimated=snap?.kripto?.meta?.estimatedCount??0;for(const [k,label] of Object.entries(HEALTH)){const s=snap?.health?.[k]??{};const st=!s.ok?"err":s.from_cache?"cached":"ok";const d=text("div","setting");const l=text("span");const dot=text("span","dot "+st);l.append(dot,document.createTextNode(label));let info=s.last_data_at?timeText(s.last_data_at)+(s.error?" · "+s.error:""):(s.error??(s.ok?"canlı":"veri yok"));if((k==="bist"&&snap?.bist?.stale)||(k==="tcmb"&&snap?.tcmb?.stale)||(k==="kripto"&&snap?.kripto?.stale))info+=" · bayat";if(k==="bist"&&snap?.bist?.fallback)info+=" · yedek liste";if(k==="kripto"&&estimated)info+=" · "+estimated+" tahmini TL";d.append(l,text("span","mute",info));box.append(d)}}
 
-function render(){if(!snap)return;const h=snap.health||{};$("status").textContent=h.harem?.ok?"canlı":(h.tcmb?.ok||h.bist?.ok||h.kripto?.ok)?"veri var":"bekleniyor";if(view==="fav")renderFav();else if(view==="harem")renderHarem();else if(view==="bist")renderBist();else if(view==="tcmb")renderTcmb();else if(view==="kripto")renderKripto();else if(view==="ayarlar")renderSourceHealth()}
-async function refresh(){try{snap=await invoke("snapshot");render()}catch{$("status").textContent="bağlantı hatası"}}
+function render(){if(!snap){$("status").textContent="veri yükleniyor…";empty($("favList"),"");empty($("haremList"),"Kayıt yok.");empty($("bistList"),"BIST verisi bekleniyor…");empty($("tcmbList"),"TCMB verisi bekleniyor…");empty($("kriptoList"),"Kripto verisi bekleniyor…");openDetailCode=null;return}const h=snap.health||{};$("status").textContent=h.harem?.ok?"canlı":(h.tcmb?.ok||h.bist?.ok||h.kripto?.ok)?"veri var":"bekleniyor";if(view==="fav")renderFav();else if(view==="harem")renderHarem();else if(view==="bist")renderBist();else if(view==="tcmb")renderTcmb();else if(view==="kripto")renderKripto();else if(view==="ayarlar")renderSourceHealth()// Restore any previously open detail if its code still exists in the new datarenderDetail(openDetailCode)}
+async function refresh(){try{snap=await invoke("snapshot");const prevCode=openDetailCode;openDetailCode=null;render()}catch{$("status").textContent="bağlantı hatası"}}
 function restartTimer(){if(timer)clearInterval(timer);timer=setInterval(refresh,(ud.settings.refresh||5)*1000)}
 
 $("hideSus").onchange=e=>{hideSus=e.target.checked;renderHarem()};

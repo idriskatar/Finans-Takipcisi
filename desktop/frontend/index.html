@@ -6,7 +6,12 @@
 <title>Finans Takipçisi</title>
 <script>
 try{var t=localStorage.getItem('finance.theme')||'system';if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch{}
+
+// Chart.js for portfolio graphs
+const CHART_CTX = '2d';
 </script>
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js" integrity="sha256-s3z9jFVE8rJzV4R8+AQO5e1J4HgA60Pvw9UeVQR7GcU=" crossorigin="anonymous"></script>
 <style>
 :root{
   color-scheme: light dark;
@@ -439,6 +444,18 @@ th.sortable .ar{font-size:9px;margin-left:3px;color:var(--brass)}
       <div class="empty" id="kriptoEmpty">Kripto verisi yükleniyor…</div>
     </div>
     <p class="note">USD fiyatları Binance’ten (USDT), TL fiyatları BtcTurk’ten canlı akar. BtcTurk’te TL çifti olmayan coinlerde TL, USDT/TRY kuruyla tahmin edilir (≈). Kripto varlıklar yüksek risklidir; bu ekran yatırım tavsiyesi değildir.</p>
+  </section>
+
+  <section class="pcard" id="panel-portfolio" role="tabpanel" aria-labelledby="tab-portfolio" hidden>
+    <div class="pcard-head">
+      <h2 id="portfolioTitle">Portföy</h2>
+      <span class="meta" id="portfolioMeta">Değer yükleniyor…</span>
+    </div>
+    <canvas id="portfolioChartCanvas" height="150" aria-label="Portföy değeri grafiği"></canvas>
+    <div class="subhead" style="margin-top:10px">
+      <span id="portfolioValue" class="kpi"><b>Değer:</b> – ₺</span>
+      <span id="portfolioChange" class="kpi" style="margin-left:12px;"><b>Değişim:</b> –</span>
+    </div>
   </section>
 
   <section class="pcard" id="panel-ayarlar" role="tabpanel" aria-labelledby="tab-ayarlar" hidden>
@@ -930,7 +947,7 @@ for (const [key, label] of GROUPS) {
 }
 
 // Bölüm sekmeleri: Piyasa İzleyici / BIST 100 / TCMB
-const PANELS = [["favoriler", "Favoriler"], ["piyasa", "HAREM"], ["bist", "BIST 100"], ["tcmb", "TCMB"], ["kripto", "Kripto"], ["ayarlar", "Ayarlar"], ["hakkinda", "Hakkında"]];
+const PANELS = [["favoriler", "Favoriler"], ["piyasa", "HAREM"], ["bist", "BIST 100"], ["tcmb", "TCMB"], ["kripto", "Kripto"], ["portfolio", "Portföy"], ["hakkinda", "Hakkında"]];
 const mainTabs = $("maintabs");
 let panel = "piyasa";
 try {
@@ -947,7 +964,15 @@ function showPanel(key) {
     p.hidden = !on;
   }
   try { localStorage.setItem("finance.panel", key); } catch {}
-}
+  // Portfolio panelini göster
+  if (key === "portfolio") {
+    // Portföy değerini localStorage'dan veya varsayılan değerle göster
+    const saved = localStorage.getItem("finance.portfolioValue");
+    const value = saved ? parseFloat(saved) : 0;
+    const fmtV = fmtTcmb(value);
+    $("portfolioValue").innerHTML = `<b>Değer:</b> ${fmtV} ₺`;
+    $("portfolioMeta").textContent = "Portföy değerleri kaydediliyor...";
+  }
 
 for (const [key, label] of PANELS) {
   const b = document.createElement("button");
@@ -959,6 +984,7 @@ for (const [key, label] of PANELS) {
     // Sekme açıldığında veri hâlâ yoksa hemen yeniden dene (Yenile'ye basmaya gerek yok).
     if (key === "tcmb" && !tcmbHasData()) loadTcmb();
     if (key === "bist" && !bistHasData()) loadBist();
+    if (key === "portfolio") initPortfolioChart();
     if (key === "ayarlar") checkForUpdate(false);
   };
   mainTabs.append(b);
@@ -1017,6 +1043,14 @@ $("setBist").onchange = () => saveSettings(currentSettings());
 $("setTcmb").onchange = () => saveSettings(currentSettings());
 $("setSpread").onchange = () => saveSettings(currentSettings());
 $("setReset").onclick = () => saveSettings({ ...DEFAULT_SETTINGS });
+
+// Portfolio chart'i iptal et, basit değer gösterimi için
+const portfolioChart = null;
+function initPortfolioChart() { /* Chart.js entegrasyonu ileride eklenecek */ }
+function updatePortfolioChart(value) {
+  const fmtV = fmtTcmb(value);
+  $("portfolioValue").innerHTML = `<b>Değer:</b> ${fmtV} ₺`;
+}
 {
   let s = { ...DEFAULT_SETTINGS };
   try { s = { ...s, ...(JSON.parse(localStorage.getItem("finance.settings") ?? "{}") ?? {}) }; } catch {}
