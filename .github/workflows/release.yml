@@ -1,24 +1,140 @@
-name: Build Mobile
+name: CI & Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  android:
-    name: Android (APK + AAB)
+  rust:
+    name: Rust birim testleri (core)
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Kaynak kod
         uses: actions/checkout@v4
 
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+
+      - name: cargo test
+        run: cargo test --manifest-path core/Cargo.toml
+
+  scripts:
+    name: Sürüm kontrolü ve Script testleri
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kod
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Sürüm tutarlılığı
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: node scripts/check-version.mjs "${GITHUB_REF_NAME#v}"
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            node scripts/check-version.mjs "${GITHUB_REF_NAME#v}"
+          else
+            node scripts/check-version.mjs
+          fi
+
+      - name: node --test
+        run: node --test scripts/*.test.mjs
+
+  desktop:
+    name: Masaüstü · ${{ matrix.name }}
+    needs: [rust, scripts]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # WiX 3, CP-1252 kod sayfasında Türkçe karakterleri kodlayamadığı için MSI yapılmaz.
+          - name: Windows (NSIS)
+            os: windows-latest
+            args: '--bundles nsis'
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+            args: '--bundles dmg --target aarch64-apple-darwin'
+          - name: macOS (Intel)
+            os: macos-latest
+            args: '--bundles dmg --target x86_64-apple-darwin'
+          - name: Linux (AppImage + deb)
+            os: ubuntu-22.04
+            args: '--bundles appimage,deb'
+
+    steps:
+      - name: Kaynak kod
+        uses: actions/checkout@v4
+
+      - name: Linux bağımlılıkları
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      # Secret değerinde boşluk/tırnak/satır sonu olabiliyor; dosyaya normalizasyon
+      # yapıp Tauri'ye ham metin yerine anahtar dosyası yolunu veriyoruz.
+      - name: İmzalama anahtarını hazırla
+        shell: bash
+        run: |
+          printf '%s' '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}' | tr -d '[:space:]"' > "$RUNNER_TEMP/tauri.key"
+          echo "anahtar uzunluğu: $(wc -c < "$RUNNER_TEMP/tauri.key") (beklenen: 348)"
+
+      # tagName/releaseName verilmezse action yalnızca derler; kendi artifact
+      # araması yapılmaz ("No artifacts were found" hatası ortaya çıkmaz).
+      - name: Derle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ runner.temp }}/tauri.key
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop/src-tauri
+          args: ${{ matrix.args }}
+
+      - name: Paketleri Actions Artifacts olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ strategy.job-index }}
+          path: |
+            desktop/src-tauri/target/**/bundle/**/*.exe
+            desktop/src-tauri/target/**/bundle/**/*.dmg
+            desktop/src-tauri/target/**/bundle/**/*.AppImage
+            desktop/src-tauri/target/**/bundle/**/*.deb
+            desktop/src-tauri/target/**/bundle/**/*.app.tar.gz
+            desktop/src-tauri/target/**/bundle/**/*.app
+            desktop/src-tauri/target/**/bundle/**/*.sig
+          if-no-files-found: error
+
+  android:
+    name: Mobil · Android (APK)
+    needs: [rust, scripts]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kod
+        uses: actions/checkout@v4
 
       - name: Java 17
         uses: actions/setup-java@v4
@@ -62,8 +178,6 @@ jobs:
 
       # Android, imzasız APK'yı yüklemeyi reddeder. Yayın anahtarı secret olarak
       # tanımlandıysa onunla, tanımlanmadıysa geçici debug anahtarıyla imzalarız.
-      # Debug anahtarı yalnızca secret kurulmadan önceki sürümler için geri dönüş yolu;
-      # yayın anahtarına geçişte kullanıcıların uygulamayı bir kez kaldırıp kurması gerekir.
       - name: İmzalama anahtarını hazırla
         shell: bash
         env:
@@ -80,10 +194,6 @@ jobs:
             fi
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
-            # Eski anahtar üretim betiği store ve key için iki ayrı parola üretiyordu.
-            # Hangisinin doğru olduğunu sır sızdırmadan sınayarak bul: önce key parolası
-            # secret'ı, sonra store parolası. Böylece yanlış yapıştırılmış bir secret
-            # bile imzalamayı engellemez.
             KEY_PASS=""
             KEY_PASS_SOURCE=""
             for CAND in "$ANDROID_KEY_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD"; do
@@ -156,16 +266,10 @@ jobs:
           path: mobile/src-tauri/gen/android/app/build/outputs/Finans-Takipcisi-Android.apk
           if-no-files-found: error
 
-      - name: APK'yi GitHub Release'e ekle
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          draft: false
-          files: mobile/src-tauri/gen/android/app/build/outputs/Finans-Takipcisi-Android.apk
-
   ios:
-    name: iOS (simulator .app, imzasız)
+    name: Mobil · iOS (simulator .app, imzasız)
+    needs: [rust, scripts]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - name: Kaynak kod
@@ -209,3 +313,59 @@ jobs:
             mobile/src-tauri/gen/apple/**
             mobile/src-tauri/target/**/*.app
           if-no-files-found: warn
+
+  release:
+    name: GitHub Release (otomatik)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Kaynak kod (script için)
+        uses: actions/checkout@v4
+
+      - name: Masaüstü paketlerini indir
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Android APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: android-install-apk
+          path: artifacts
+
+      - name: Paketleri sabit adlarla yeniden adlandır
+        shell: bash
+        run: |
+          WIN=$(find artifacts -type f -name '*setup.exe' | head -n 1)
+          if [ -n "$WIN" ]; then mv "$WIN" artifacts/Finans-Takipcisi-Windows-setup.exe; fi
+          WIN_SIG=$(find artifacts -type f -name '*setup.exe.sig' | head -n 1)
+          if [ -n "$WIN_SIG" ]; then mv "$WIN_SIG" artifacts/Finans-Takipcisi-Windows-setup.exe.sig; fi
+          DEB=$(find artifacts -type f -name '*.deb' | head -n 1)
+          if [ -n "$DEB" ]; then mv "$DEB" artifacts/Finans-Takipcisi-Linux.deb; fi
+          APPIMAGE=$(find artifacts -type f -iname '*finans*.AppImage' | head -n 1)
+          if [ -z "$APPIMAGE" ]; then APPIMAGE=$(find artifacts -type f -name '*.AppImage' | head -n 1); fi
+          if [ -n "$APPIMAGE" ]; then mv "$APPIMAGE" artifacts/Finans-Takipcisi-Linux.AppImage; fi
+          APPIMAGE_SIG=$(find artifacts -type f -iname '*finans*.AppImage.sig' | head -n 1)
+          if [ -z "$APPIMAGE_SIG" ]; then APPIMAGE_SIG=$(find artifacts -type f -name '*.AppImage.sig' | head -n 1); fi
+          if [ -n "$APPIMAGE_SIG" ]; then mv "$APPIMAGE_SIG" artifacts/Finans-Takipcisi-Linux.AppImage.sig; fi
+          ls -1 artifacts
+
+      - name: latest.json üret (updater)
+        run: node scripts/generate-latest.mjs artifacts "${GITHUB_REF_NAME#v}" "${GITHUB_REF_NAME}"
+
+      - name: Otomatik sürüm oluştur ve tüm paketleri ekle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+          name: Finans Takipçisi ${{ github.ref_name }}
+          body: |
+            Finans Takipçisi — çok platformlu masaüstü ve mobil uygulaması.
+            Geliştirici: İdris KATAR · Lisans: MIT
+          files: artifacts/**

@@ -64,7 +64,7 @@ Bu plan, kullanıcı seçimine göre **UI Polishing** (mobil), **Desktop özelli
 
 ### 2.1 Güncelleme Sistemi
 - **Durum**: ✅ CI Workflowunda Mevcut
-- **Detay**: `.github/workflows/build-desktop.yml` (lines 125-126) zaten `scripts/generate-latest.mjs` çalıştırıyor
+- **Detay**: `.github/workflows/release.yml` zaten `scripts/generate-latest.mjs` çalıştırıyor
 - **Akış**: Build → Artifacts indir → `generate-latest.mjs` → Release'a ekl → Kullanıcı açılışta kontrol
 - **Sessiz Update**: Tauri'nin yerleşik `dialog: true` konfigürasyonu ile kullanıcı onayına bağlı güncelleme
 
@@ -112,8 +112,8 @@ Bu plan, kullanıcı seçimine göre **UI Polishing** (mobil), **Desktop özelli
 | Touch target boyutları | 1 gün | `mobile/frontend/index.html` | ✅ **YAPILDI** |
 | Skeletan loading animasyonları | 1-2 gün | `mobile/frontend/index.html` | ✅ **CSS EKLENDI** |
 | Tek favori silme butonu | 1 gün | `mobile/frontend/index.html` | ✅ **EKLENDİ** |
-| Update system iyileştirmeleri | 2 gün | `scripts/check-version.mjs`, `tauri.conf.json`, `.github/workflows/build-desktop.yml` | ⏳ **YENİ SPRİNT** |
-| - latest.json CI entegrasyonu | - | `.github/workflows/build-desktop.yml` | ✅ **TAMAMLANDI** |
+| Update system iyileştirmeleri | 2 gün | `scripts/check-version.mjs`, `tauri.conf.json`, `.github/workflows/release.yml` | ⏳ **YENİ SPRİNT** |
+| - latest.json CI entegrasyonu | - | `.github/workflows/release.yml` | ✅ **TAMAMLANDI** |
 | - Sessiz APK iyileştirmeleri | - | `UPDATE_SETUP.md`, `mobile/src-tauri/` | ⏳ **YENİ** |
 | Portfolio grafikleri (canvas) | 3-4 gün | `desktop/frontend/index.html`, `mobile/frontend/index.html` | ✅ **TAMAMLANDI (v1.9.0)** |
 | Ayarlar export/import | 1 gün | `core/src/storage.rs` | ⏳ **YENİ SPRİNT** |

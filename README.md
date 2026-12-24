@@ -50,7 +50,7 @@ node --test scripts/*.test.mjs               # latest.json üretimi
 node scripts/check-version.mjs               # sürümlerin tutarlılığı
 ```
 
-Bunlar `.github/workflows/ci.yml` üzerinden her push ve PR'da otomatik çalışır.
+Bunlar `.github/workflows/release.yml` üzerinden her push ve PR'da otomatik çalışır.
 
 ### Windows kurulum paketi üretme
 
@@ -72,8 +72,7 @@ cargo run --release --bin headless    # http://127.0.0.1:4501
 
 ### GitHub'a yükleme
 
-`.github/workflows/build-desktop.yml` ve `.github/workflows/build-mobile.yml` dosyaları `v*` etiketiyle tetiklenir ve masaüstü + mobil platformlar için
-sürüm paketlerini oluşturur. Ayrıntılar: `GITHUB_SETUP.md`, katkı kuralları: `CONTRIBUTING.md`.
+`.github/workflows/release.yml` dosyası `v*` etiketiyle tetiklenir; testleri çalıştırır, masaüstü ve mobil paketleri derler ve otomatik GitHub Release oluşturur. Ayrıntılar: `GITHUB_SETUP.md`, katkı kuralları: `CONTRIBUTING.md`.
 
 ---
 
