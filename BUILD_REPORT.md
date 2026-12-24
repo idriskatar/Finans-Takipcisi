@@ -47,7 +47,8 @@ Doğrulanan canlı sonuçlar (headless mod):
 | `README.md` | Masaüstü uygulaması + eski Node gateway dokümantasyonu |
 | `GITHUB_SETUP.md` | Depo oluşturma, etiketleme, sürüm yükleme adımları |
 | `CONTRIBUTING.md` | Katkı kuralları |
-| `.github/workflows/build.yml` | Windows + macOS (x2) + Linux otomatik derleme ve taslak sürüm |
+| `.github/workflows/build-desktop.yml` | Windows + macOS (x2) + Linux otomatik derleme ve taslak sürüm |
+| `.github/workflows/build-mobile.yml` | Android APK ve iOS simulator otomatik derleme |
 | `desktop/build-windows.bat` | Yerel NSIS kurulum paketi derleme betiği |
 
 ## 4. Windows kurulum paketi — ✅ DERLENDİ

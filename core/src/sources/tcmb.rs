@@ -9,6 +9,9 @@ use std::time::Duration;
 const BASE: &str = "https://www.tcmb.gov.tr";
 const UA: &str = "finans-takipcisi/1.0";
 const HOURS: [u32; 7] = [16, 15, 14, 13, 12, 11, 10];
+// www.tcmb.gov.tr TLS el sıkışmasında ara sertifikayı (GeoTrust EV RSA CA G2) göndermiyor;
+// rustls AIA indirmesi yapmadığı için resmi ara sertifikayı güven deposuna ekliyoruz.
+const GEOTRUST_EV_RSA_CA_G2_PEM: &str = include_str!("certs/GeoTrustEVRSACAG2.pem");
 
 const HOURLY_NAMES: &[(&str, &str)] = &[
     ("USD", "ABD Doları"), ("EUR", "Euro"), ("GBP", "İngiliz Sterlini"),
@@ -109,18 +112,27 @@ fn parse_hourly(xml: &str) -> (Option<String>, Option<String>, Map<String, Value
     (date, saat, items)
 }
 
-async fn fetch_xml(client: &reqwest::Client, url: &str) -> Option<String> {
-    let res = client.get(url).timeout(Duration::from_secs(20)).send().await.ok()?;
-    if !res.status().is_success() { return None; }
-    let text = res.text().await.ok()?;
-    if !text.trim_start().starts_with('<') { return None; }
-    Some(text)
+async fn fetch_xml(client: &reqwest::Client, url: &str) -> Result<String, String> {
+    let res = client
+        .get(url)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("istek hatası: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("HTTP {}", res.status().as_u16()));
+    }
+    let text = res.text().await.map_err(|e| format!("okuma hatası: {e}"))?;
+    if !text.trim_start().starts_with('<') {
+        return Err("geçersiz XML yanıtı".to_string());
+    }
+    Ok(text)
 }
 
 async fn load_today(client: &reqwest::Client) -> Value {
     let url = format!("{BASE}/kurlar/today.xml");
     match fetch_xml(client, &url).await {
-        Some(text) => {
+        Ok(text) => {
             let (date, bulten, items) = parse_currencies(&text);
             if items.is_empty() {
                 json!({"error": "today.xml çözümlenemedi", "url": url})
@@ -128,7 +140,10 @@ async fn load_today(client: &reqwest::Client) -> Value {
                 json!({"url": url, "date": date, "bulten": bulten, "items": items})
             }
         }
-        None => json!({"error": "today.xml alınamadı", "url": url}),
+        Err(e) => {
+            eprintln!("[tcmb] today.xml hatası: {e}");
+            json!({"error": format!("today.xml alınamadı ({e})"), "url": url})
+        }
     }
 }
 
@@ -139,7 +154,7 @@ async fn load_day(client: &reqwest::Client, yyyy: u32, mm: u32, dd: u32, hours: 
         for h in chunk {
             let url = format!("{BASE}/reeskontkur/{yyyy:04}{mm:02}/{dd:02}{mm:02}{yyyy:04}-{h:02}00.xml");
             let c = client.clone();
-            futs.push(async move { (*h, url.clone(), fetch_xml(&c, &url).await) });
+            futs.push(async move { (*h, url.clone(), fetch_xml(&c, &url).await.ok()) });
         }
         for (h, url, text) in futures_util::future::join_all(futs).await {
             if let Some(text) = text {
@@ -189,24 +204,36 @@ async fn load_hourly(client: &reqwest::Client) -> Value {
 }
 
 pub async fn run(state: AppState) {
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .user_agent(UA)
         .default_headers({
             let mut h = reqwest::header::HeaderMap::new();
             h.insert(ACCEPT, "application/xml,text/xml,*/*".parse().unwrap());
             h.insert(USER_AGENT, UA.parse().unwrap());
             h
-        })
-        .build()
-        .unwrap();
+        });
+    if let Ok(cert) = reqwest::Certificate::from_pem(GEOTRUST_EV_RSA_CA_G2_PEM.as_bytes()) {
+        builder = builder.add_root_certificate(cert);
+    }
+    let client = builder.build().unwrap();
 
     loop {
-        let (today, hourly) = tokio::join!(load_today(&client), load_hourly(&client));
+        let (mut today, mut hourly) = tokio::join!(load_today(&client), load_hourly(&client));
         // Veri yoksa 60 sn bekleme: 5 sn sonra tekrar dene, geldiğinde normal ritme dön.
         let today_err = today.get("error").and_then(Value::as_str).map(str::to_string);
         let hourly_err = hourly.get("error").and_then(Value::as_str).map(str::to_string);
         let failed = today_err.is_some() || hourly_err.is_some();
         let err = today_err.clone().or(hourly_err.clone());
+        // Geçici hatada önceki iyi veriyi koru (önbellek/son kayıt kaybolmasın).
+        if failed {
+            let prev = state.tcmb.read().await.clone();
+            if today_err.is_some() && prev.get("today").and_then(|v| v.get("items")).and_then(Value::as_object).is_some_and(|m| !m.is_empty()) {
+                today = prev["today"].clone();
+            }
+            if hourly_err.is_some() && prev.get("hourly").and_then(|v| v.get("items")).and_then(Value::as_object).is_some_and(|m| !m.is_empty()) {
+                hourly = prev["hourly"].clone();
+            }
+        }
         state.mark_source("tcmb", !failed, true, err).await;
         let snapshot = json!({
             "fetchedAt": chrono::Utc::now().to_rfc3339(),

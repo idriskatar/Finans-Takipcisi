@@ -1,5 +1,19 @@
 # Değişiklik kaydı
 
+## 1.9.1 (2026-12-24)
+
+### Düzeltildi
+- **TCMB TLS doğrulaması:** `www.tcmb.gov.tr` TLS el sıkışmasında ara sertifikasını göndermediği için `rustls` bağlantıları reddediliyordu; resmi `GeoTrust EV RSA CA G2` ara sertifikası güven deposuna eklendi ve geçici ağ hatalarında son geçerli verinin korunması sağlandı.
+- **Mobil Harem Altın kartları:** `renderHarem()` içindeki düz nesne aktarımı nedeniyle her kartta görünen `[object Object]` metni giderildi; şüpheli spread uyarıları düzgün DOM elemanı olarak çiziliyor.
+- **Mobil kart detayları:** Açılan `<details>` bölümleri artık 5 sn'lik veri yenilemelerinde kendiliğinden kapanmıyor (`openDetails` durumu korunuyor).
+- **`portfolio_value` komutu:** Masaüstü ve mobilde `async fn` içindeki `block_on` çağrısı `.await` ile değiştirildi.
+- **Harem Altın hata bildirimi:** Cloudflare Turnstile kaynaklı `HTTP 403` yanıtı Kaynak Durumu ekranında anlaşılır mesajla gösteriliyor.
+
+### Değiştirildi
+- Masaüstü `Cargo.toml` içindeki kullanılmayan doğrudan bağımlılıklar ve boş `desktop/src-tauri/src/sources` klasörü temizlendi.
+- Dokümanlardaki iş akışı ve sprint kayıtları güncellendi.
+- Tüm platformlarda sürüm **1.9.1**.
+
 ## 1.9.0 (2026-12-02)
 
 ### Eklendi

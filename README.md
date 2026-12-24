@@ -5,7 +5,7 @@
 
 ## ⬇️ Son sürümü indir
 
-**Güncel sürüm: v1.9.0** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
+**Güncel sürüm: v1.9.1** · [Tüm sürümler / en yenisi](https://github.com/idriskatar/Finans-Takipcisi/releases/latest)
 
 | Platform | İndirme |
 |---|---|
@@ -72,8 +72,8 @@ cargo run --release --bin headless    # http://127.0.0.1:4501
 
 ### GitHub'a yükleme
 
-`.github/workflows/build.yml` dosyası `v*` etiketiyle tetiklenir ve üç platform için
-taslak sürüm oluşturur. Ayrıntılar: `GITHUB_SETUP.md`, katkı kuralları: `CONTRIBUTING.md`.
+`.github/workflows/build-desktop.yml` ve `.github/workflows/build-mobile.yml` dosyaları `v*` etiketiyle tetiklenir ve masaüstü + mobil platformlar için
+sürüm paketlerini oluşturur. Ayrıntılar: `GITHUB_SETUP.md`, katkı kuralları: `CONTRIBUTING.md`.
 
 ---
 

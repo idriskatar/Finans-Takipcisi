@@ -121,7 +121,7 @@ fn portfolio_remove(state: tauri::State<'_, AppState>, code: String) -> Result<(
 
 #[tauri::command]
 async fn portfolio_value(state: tauri::State<'_, AppState>, current_prices: HashMap<String, f64>) -> Result<Value, String> {
-    let value = tauri::async_runtime::block_on(state.storage.portfolio_value(&current_prices));
+    let value = state.storage.portfolio_value(&current_prices).await;
     Ok(json!({ "value": value }))
 }
 

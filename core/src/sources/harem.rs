@@ -148,13 +148,23 @@ pub async fn run(state: AppState) {
         match connect_once(&state).await {
             Ok(()) => retry = 2,
             Err(e) => {
-                eprintln!("[harem] bağlantı hatası: {e}");
-                state.mark_source("harem", false, false, Some(e.to_string())).await;
+                let raw = e.to_string();
+                let is_403 = raw.contains("403");
+                let msg = if is_403 {
+                    "Erişim engellendi (HTTP 403 — Harem Altın Turnstile/koruma)".to_string()
+                } else {
+                    raw
+                };
+                eprintln!("[harem] bağlantı hatası: {msg}");
+                state.mark_source("harem", false, false, Some(msg)).await;
+                if is_403 {
+                    retry = 60;
+                }
             }
         }
         state.set_connected(false);
         tokio::time::sleep(Duration::from_secs(retry)).await;
-        retry = (retry * 2).min(30);
+        retry = (retry * 2).min(60);
     }
 }
 
